@@ -21,9 +21,10 @@ job too.
   (not in this software version). Supported surfaces render fully; disabled ones stay
   greyed out in the sidebar (with a "not enabled" tag) and are fully listed on the
   Instance page; unsupported features are hidden entirely.
-- **Auth**: login screen offers HTTP Basic or token header (configurable header/prefix).
-  Credentials are validated via `GET /info` (200 = accepted, 401 = retry) and persisted to
-  `sessionStorage`. Instances that answer `/info` without auth are reported honestly.
+- **Auth**: login uses a single, config-fixed method (HTTP Basic or token header; see
+  `static/config.yaml`). Credentials are validated via `GET /info` (200 = accepted, 401 =
+  retry) and persisted to `sessionStorage`. Instances that answer `/info` without auth are
+  reported honestly.
 - Every spec route is covered, incl. PUT/PATCH merge semantics (RFC 7386), conditional
   status (compare-and-swap, 409 → "status changed under you" + reload), enroll-check 503
   handling, and `X-Audit-Message` on destructive actions.
@@ -37,8 +38,8 @@ npm run check      # svelte-kit sync + svelte-check
 npm run build      # adapter-static SPA → build/ (fallback index.html)
 ```
 
-Login against any conforming instance (e.g. lighthouse or a mock) by entering its
-`/api/admin/v2` base URL on the login screen.
+Login targets the instance configured in `static/config.yaml` (`admin.apiBase`) — point the
+config at any conforming instance (lighthouse or a mock) and sign in.
 
 ## Testing without an API implementation
 
@@ -63,8 +64,8 @@ public `/info` and validates login via an authenticated probe instead.
 > Pick a browser-allowed port: 6000 and 6665–6669 are Chrome/Firefox restricted ports —
 > `fetch` to them fails with `ERR_UNSAFE_PORT` / "NetworkError" while curl works fine.
 
-Then `npm run dev` and log in with `http://localhost:<port>/api/admin/v2` (any
-user/password, or `admin`/`admin` with `MOCK_AUTH=1`).
+Then set `admin.apiBase` in `static/config.yaml` to `http://localhost:<port>/api/admin/v2`,
+run `npm run dev`, and sign in (any user/password, or `admin`/`admin` with `MOCK_AUTH=1`).
 
 ## Configuration (`static/config.yaml`)
 
@@ -75,7 +76,8 @@ that doesn't fit a flat env string belongs here. A missing file just means defau
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `admin.apiBase` | `http://localhost:8765/api/admin/v2` | Default base URL (login still lets you change it per session) |
+| `admin.apiBase` | `http://localhost:8765/api/admin/v2` | API base URL (fixed — not user-editable on the login screen) |
+| `auth.method` | `basic` | Auth method the login screen uses: `basic` (username + password) or `token` (token header) |
 | `auth.tokenHeader` | `Authorization` | Token auth header name |
 | `auth.tokenPrefix` | `Bearer` | Prefix prepended to the token on `Authorization`; empty = raw token |
 
@@ -83,6 +85,7 @@ that doesn't fit a flat env string belongs here. A missing file just means defau
 admin:
   apiBase: http://localhost:8765/api/admin/v2
 auth:
+  method: basic            # basic | token — fixed by config, not user-selectable
   tokenHeader: Authorization  # header name for token auth
   tokenPrefix: Bearer         # prefix on that header; empty = raw token
 ```

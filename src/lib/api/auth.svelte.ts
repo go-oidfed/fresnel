@@ -171,7 +171,7 @@ export async function checkSession(): Promise<{ ok: boolean; info?: Info; error?
 	const a = _auth.value;
 	if (!a) return { ok: false, error: 'not logged in' };
 	try {
-		const res = await fetch(`${a.baseUrl}/info`, { headers: authHeaders() });
+		const res = await fetch(`${config().value.admin.apiBase}/info`, { headers: authHeaders() });
 		if (res.status === 401) return { ok: false, error: 'session expired (401)' };
 		const err = await toApiError(res);
 		if (err) return { ok: false, error: err.description || err.code || `HTTP ${err.status}` };

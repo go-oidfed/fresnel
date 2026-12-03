@@ -7,8 +7,11 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 
-	let baseUrl = $state(config().value.admin.apiBase);
-	let mode = $state<'basic' | 'token'>('basic');
+	// API base and auth method are fixed by config (see static/config.yaml);
+	// the login screen only collects the credentials.
+	const cfg = $derived(config().value);
+	const apiBase = $derived(cfg.admin.apiBase);
+	const mode = $derived(cfg.auth.method);
 	let user = $state('');
 	let credential = $state('');
 	let busy = $state(false);
@@ -17,18 +20,6 @@
 
 	onMount(() => {
 		if (page.url.searchParams.get('expired')) notice = 'Session expired — sign in again.';
-		if (baseUrl) {
-			// Pre-fill from a stored session (stale instance URL) if any.
-			const stored = sessionStorage.getItem('fed-admin-auth');
-			if (stored) {
-				try {
-					const v = JSON.parse(stored);
-					if (v?.baseUrl) baseUrl = v.baseUrl;
-				} catch {
-					/* ignore */
-				}
-			}
-		}
 	});
 
 	async function submit(): Promise<void> {
@@ -36,7 +27,7 @@
 		notice = null;
 		busy = true;
 		try {
-			const r: LoginResult = await login(baseUrl, mode, user, credential);
+			const r: LoginResult = await login(apiBase, mode, user, credential);
 			if (!r.ok) {
 				error = r.error ?? 'login failed';
 				return;
@@ -67,34 +58,25 @@
 	</div>
 
 	<form class="form" onsubmit={(e) => { e.preventDefault(); submit(); }}>
-		<label class="field">
-			API base URL
-			<input class="input mono" id="login-base" bind:value={baseUrl} placeholder="http://localhost:8765/api/admin/v2" spellcheck="false" />
-			<span class="helper">Everything up to <code>/api/admin/v2</code>.</span>
-		</label>
-
-		<fieldset class="modes">
-			<legend>Auth method</legend>
-			<label>
-				<input class="checkbox" type="radio" name="mode" value="basic" bind:group={mode} checked />
-				HTTP Basic — username + password
-			</label>
-			<label>
-				<input class="checkbox" type="radio" name="mode" value="token" bind:group={mode} />
-				Token — sent via header (<span class="mono">Authorization: Bearer …</span> by default, configurable via the <code>auth.tokenHeader</code> config value)
-			</label>
-		</fieldset>
-
 		{#if mode === 'basic'}
 			<label class="field">
 				Username
 				<input class="input" id="login-user" bind:value={user} autocomplete="username" />
 			</label>
+			<label class="field">
+				Password
+				<input class="input mono" id="login-cred" type="password" bind:value={credential} autocomplete="current-password" />
+			</label>
+		{:else}
+			<label class="field">
+				Token
+				<input class="input mono" id="login-cred" type="password" bind:value={credential} autocomplete="off" placeholder="Bearer token" />
+				<span class="helper">
+					Sent via the <span class="mono">{cfg.auth.tokenHeader}</span> header
+					({#if cfg.auth.tokenHeader.toLowerCase() === 'authorization'}as <span class="mono">{cfg.auth.tokenPrefix || ''} &lt;token&gt;</span>{:else}raw{/if}) — set in <code>static/config.yaml</code>.
+				</span>
+			</label>
 		{/if}
-		<label class="field">
-			{mode === 'basic' ? 'Password' : 'Token'}
-			<input class="input mono" id="login-cred" type="password" bind:value={credential} autocomplete={mode === 'basic' ? 'current-password' : 'off'} />
-		</label>
 
 		{#if error}<div class="err">{error}</div>{/if}
 		{#if notice}<div class="ok">{notice}</div>{/if}
@@ -106,7 +88,7 @@
 	</form>
 
 	<div class="muted tip">
-		Credentials are validated against <code>GET /info</code> and stored in session storage for this tab only.
+		Credentials are validated against <code>GET /info</code> and stored in session storage for this tab only. API endpoint and auth method are fixed by <code>static/config.yaml</code>.
 	</div>
 </div>
 
@@ -131,28 +113,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--sp-3);
-	}
-	.modes {
-		border: 1px solid var(--border);
-		border-radius: var(--r);
-		padding: var(--sp-3);
-		display: flex;
-		flex-direction: column;
-		gap: var(--sp-2);
-		background: var(--bg);
-	}
-	.modes legend {
-		font-size: 12px;
-		font-weight: 600;
-		color: var(--muted);
-		padding: 0 var(--sp-1);
-	}
-	.modes label {
-		display: flex;
-		align-items: flex-start;
-		gap: 8px;
-		font-size: 13px;
-		line-height: 1.4;
 	}
 	.err {
 		color: var(--error);

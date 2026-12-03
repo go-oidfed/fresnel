@@ -2,7 +2,7 @@
 import { config } from '$lib/config.svelte';
 import { ApiError, fireUnauthorized, toApiError } from './errors';
 import type { ErrorResponse } from './types';
-import { authHeaders, useAuth } from './auth.svelte';
+import { authHeaders } from './auth.svelte';
 
 export type QueryValue = string | number | boolean | undefined | null;
 export type Query = Record<string, QueryValue>;
@@ -21,7 +21,7 @@ export interface FetchOptions {
 }
 
 function buildUrl(path: string, query?: Query): string {
-	const url = (useAuth().value?.baseUrl ?? config().value.admin.apiBase) + path;
+	const url = config().value.admin.apiBase + path;
 	if (!query) return url;
 	const params = new URLSearchParams();
 	for (const [k, v] of Object.entries(query)) {

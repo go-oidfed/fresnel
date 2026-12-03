@@ -21,6 +21,8 @@ export interface AdminConfig {
 }
 
 export interface AuthConfig {
+	/** Auth method the login screen uses (fixed by config, not user-selectable). */
+	method: 'basic' | 'token';
 	/** Header used for token auth. */
 	tokenHeader: string;
 	/** Prefix prepended before the token on the auth header (empty = raw token). */
@@ -34,7 +36,7 @@ export interface FresnelConfig {
 
 const DEFAULTS: FresnelConfig = {
 	admin: { apiBase: 'http://localhost:8765/api/admin/v2' },
-	auth: { tokenHeader: 'Authorization', tokenPrefix: 'Bearer' }
+	auth: { method: 'basic', tokenHeader: 'Authorization', tokenPrefix: 'Bearer' }
 };
 
 interface ConfigState {
@@ -59,12 +61,19 @@ function pickString(section: unknown, name: string, fallback: string): string {
 	return typeof v === 'string' && v !== '' ? v : fallback;
 }
 
+/** An enum-valued field under `section[name]`, or the default. */
+function pickEnum<E extends string>(section: unknown, name: string, allowed: readonly E[], fallback: E): E {
+	const v = (section as Record<string, unknown> | null)?.[name];
+	return typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as E) : fallback;
+}
+
 /** Parse /config.yaml (structured, partial) and merge over the defaults. */
 function parseConfig(raw: unknown): FresnelConfig {
 	const root = raw as Record<string, unknown> | null;
 	return {
 		admin: { apiBase: pickString(root?.admin, 'apiBase', DEFAULTS.admin.apiBase) },
 		auth: {
+			method: pickEnum(root?.auth, 'method', ['basic', 'token'], DEFAULTS.auth.method),
 			tokenHeader: pickString(root?.auth, 'tokenHeader', DEFAULTS.auth.tokenHeader),
 			tokenPrefix: pickString(root?.auth, 'tokenPrefix', DEFAULTS.auth.tokenPrefix)
 		}

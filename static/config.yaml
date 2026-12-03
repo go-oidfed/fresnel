@@ -5,6 +5,9 @@ admin:
   apiBase: http://localhost:8765/api/admin/v2
 
 auth:
+  # Fixed auth method for this deployment; the login screen does not let users
+  # pick one. "basic" = username + password, "token" = token header.
+  method: basic
   # Header used for token auth.
   tokenHeader: Authorization
   # Prefix on the auth header (empty = raw token).

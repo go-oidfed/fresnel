@@ -4,6 +4,7 @@
 	import { useInfo, loadInfo, featureState } from '$lib/api/info.svelte';
 	import { FEATURE_LABELS } from '$lib/features';
 	import { useAuth } from '$lib/api/auth.svelte';
+	import { config } from '$lib/config.svelte';
 </script>
 
 <div class="page">
@@ -30,7 +31,7 @@
 				<dt>Connected as</dt>
 				<dd class="kv-value">{auth.value?.mode === 'basic' ? `${auth.value.user} (basic)` : `token (${auth.value?.user ?? ''})`}</dd>
 				<dt>Base URL</dt>
-				<dd class="kv-value">{auth.value?.baseUrl ?? '—'}</dd>
+				<dd class="kv-value">{config().value.admin.apiBase}</dd>
 			</dl>
 		</div>
 
