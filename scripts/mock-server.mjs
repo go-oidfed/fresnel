@@ -1,0 +1,633 @@
+// Verification mock for the Federation Admin API (admin-spec/lighthouse-openapi.yaml).
+// Supports the full feature surface. /info reports a 3-state FeatureState map
+// (see the spec): MOCK_FEATURES restricts the `supported` set (the rest become
+// `unsupported`), MOCK_DISABLED_FEATURES marks implemented-but-not-enabled
+// features (`disabled`). MOCK_AUTH=1 enforces basic admin:admin / Bearer secret.
+import http from 'node:http';
+
+const PORT = Number(process.env.PORT || 8765);
+const P = '/api/admin/v2';
+const ALL_FEATURES = [
+	'conditional_status', 'audit_log', 'authority_hints', 'entity_configuration',
+	'published_trust_marks', 'keys', 'kms', 'kms_rotation', 'federation_endpoints',
+	'subordinates', 'subordinate_config', 'subordinate_status', 'subordinate_jwks',
+	'subordinate_metadata', 'subordinate_metadata_entity_type', 'subordinate_metadata_policy',
+	'subordinate_metadata_policy_entity_type', 'subordinate_constraints', 'subordinate_statement',
+	'general_metadata_policy', 'general_metadata_policy_entity_type', 'general_constraints',
+	'metadata_policy_crit', 'enroll_check', 'trust_anchors', 'trust_mark_types',
+	'trust_mark_issuers', 'trust_mark_owners', 'trust_mark_issuance', 'trust_mark_subjects',
+	'trust_mark_instances', 'eligibility_check', 'users'
+];
+const DISABLED = new Set((process.env.MOCK_DISABLED_FEATURES || '').split(',').filter(Boolean));
+const SUPPORTED = new Set(
+	process.env.MOCK_FEATURES
+		? ALL_FEATURES.filter((f) => process.env.MOCK_FEATURES.split(',').includes(f))
+		: ALL_FEATURES
+);
+const FEATURE_STATES = Object.fromEntries(
+	ALL_FEATURES.map((f) => [f, DISABLED.has(f) ? 'disabled' : SUPPORTED.has(f) ? 'supported' : 'unsupported'])
+);
+const AUTH = process.env.MOCK_AUTH === '1';
+
+// ---------- state ----------
+let nextId = 1000;
+const uid = () => nextId++;
+const now = Math.floor(Date.now() / 1000);
+
+const trustAnchors = [
+	{ id: uid(), entity_id: 'https://ta.example.org', enable_jwks_update: false, key_poll_interval: 0, jwks: { keys: [{ kty: 'EC', crv: 'P-256', kid: 'ta-1', alg: 'ES256', use: 'sig' }] } }
+];
+const authorities = [
+	{ id: uid(), entity_id: 'https://authority.example.org', description: 'Top-level federation authority' }
+];
+const endpoints = [
+	{ type: 'fetch', path: '/fetch', url: 'http://localhost:8765/fetch', auth_enabled: false },
+	{ type: 'list', path: '/list', url: 'http://localhost:8765/list', auth_enabled: false }
+];
+const subordinates = [
+	{
+		id: uid(), entity_id: 'https://op1.example.org', status: 'active', description: 'Example OP',
+		registered_entity_types: ['openid_provider'], enable_jwks_update: true, jwks_poll_interval: 3600,
+		jwks: { keys: [{ kty: 'EC', crv: 'P-256', kid: 'op1-1', alg: 'ES256', use: 'sig', x: 'a', y: 'b' }] },
+		metadata: { openid_provider: { organization_name: 'OP One', display_name: 'OP One' } },
+		metadata_policy: { openid_provider: { scope: { superset_of: ['openid'] } } },
+		constraints: { max_path_length: 1 },
+		additional_claims: {},
+		crit: []
+	},
+	{
+		id: uid(), entity_id: 'https://rp1.example.org', status: 'pending', description: 'Example RP',
+		registered_entity_types: ['relying_party'], enable_jwks_update: false, jwks_poll_interval: 0,
+		jwks: { keys: [] }, metadata: {}, metadata_policy: {}, constraints: {},
+		additional_claims: {}, crit: []
+	}
+];
+const keys = [
+	{ kid: 'sig-1', key: { kty: 'EC', crv: 'P-256', kid: 'sig-1', alg: 'ES256', use: 'sig' }, iat: now - 86400, nbf: now - 86400, exp: now + 86400 * 30, revoked_at: null, reason: null }
+];
+const kmsState = { kms: 'filesystem', alg: 'ES256', pending_alg: null, alg_change_at: null, rsa_key_len: 2048, rotation: { enabled: true, interval: 2592000, overlap: 604800, key_announcement_lead_time: 86400, key_announcement_lead_time_ec_multiplier: null } };
+const ecConfig = { lifetime: 86400, additional_claims: { org: 'Example' }, crit: [], metadata: { federation_entity: { organization_name: 'Example Org' } }, trust_marks: [] };
+const subConfig = { lifetime: 86400, additional_claims: {}, crit: [], constraints: { max_path_length: 2 }, metadata_policy: {} };
+const generalConstraints = { max_path_length: 1, naming_constraints: { permitted: ['.example.org'], excluded: [] }, allowed_entity_types: ['openid_provider', 'relying_party'] };
+const generalMetaPolicy = { openid_provider: { scope: { superset_of: ['openid', 'profile'] } } };
+const critOps = ['subset_of', 'superset_of', 'one_of'];
+const trustMarkTypes = [];
+const trustMarkIssuers = [];
+const trustMarkOwners = [];
+const issuanceSpecs = [];
+const subjectsBySpec = {};
+const instances = [
+	{ jti: 'jti-1', trust_mark_type: 'https://example.org/trust-marks/op', subject: 'https://op1.example.org', issued_at: now - 3600, expires_at: now + 86400, state: 'active' },
+	{ jti: 'jti-2', trust_mark_type: 'https://example.org/trust-marks/rp', subject: 'https://rp1.example.org', issued_at: now - 7200, expires_at: now - 3600, state: 'expired' }
+];
+const publishedEC = {
+	iss: 'https://example.org', sub: 'https://example.org', iat: now, exp: now + 86400,
+	metadata: { federation_entity: { federation_list_endpoint: 'http://localhost:8765/list' } },
+	jwks: { keys: [{ kty: 'EC', crv: 'P-256', kid: 'sig-1', alg: 'ES256' }] }
+};
+
+// audit log seed
+const auditTypes = ['created', 'replaced', 'updated', 'deleted', 'subordinate_status_replaced', 'trust_mark_granted'];
+const resourceTypes = ['subordinate', 'trust_anchor', 'trust_mark_type', 'key', 'user'];
+let auditId = 1000;
+const auditEvents = Array.from({ length: 137 }, (_, i) => {
+	const ts = now - i * 137;
+	return {
+		id: auditId++,
+		timestamp: ts,
+		type: auditTypes[i % auditTypes.length],
+		resource_type: resourceTypes[i % resourceTypes.length],
+		resource_id: `res-${i}`,
+		actor: i % 3 === 0 ? null : 'admin',
+		auth_method: i % 5 === 0 ? 'none' : i % 7 === 0 ? 'system' : 'basic',
+		message: i % 11 === 0 ? `change ${i}` : null,
+		outcome: i % 13 === 0 ? 'error' : 'success',
+		http_method: i % 10 === 0 ? 'DELETE' : i % 3 === 0 ? 'PUT' : i % 2 === 0 ? 'PATCH' : 'POST',
+		http_path: `/api/admin/v2/${resourceTypes[i % resourceTypes.length]}s`,
+		request_id: i % 9 === 0 ? null : `req-${i}`,
+		data_before: i % 5 === 0 ? { entity_id: `https://entity-${i}.example.org` } : undefined,
+		data_after: i % 5 === 1 ? { entity_id: `https://entity-${i}.example.org` } : undefined
+	};
+});
+
+// ---------- helpers ----------
+function json(res, code, body) {
+	res.writeHead(code, { 'Content-Type': 'application/json' });
+	res.end(JSON.stringify(body));
+}
+function body(req) {
+	return new Promise((resolve) => {
+		let d = '';
+		req.on('data', (c) => (d += c));
+		req.on('end', () => {
+			if (!d) return resolve(undefined);
+			try { resolve(JSON.parse(d)); } catch { resolve(d); }
+		});
+	});
+}
+function authOk(req) {
+	if (!AUTH) return true;
+	const h = req.headers['authorization'] || '';
+	return h === 'Basic ' + Buffer.from('admin:admin').toString('base64') || h === 'Bearer secret';
+}
+function cors(res) {
+	res.setHeader('Access-Control-Allow-Origin', '*');
+	res.setHeader('Access-Control-Allow-Headers', '*');
+	res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+	res.setHeader('Access-Control-Expose-Headers', '*');
+}
+function err(res, code, error, error_description) {
+	cors(res);
+	json(res, code, { error, error_description });
+}
+function findById(list, id) {
+	return list.find((x) => String(x.id) === String(id));
+}
+function stripUndef(o) {
+	for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+	return o;
+}
+function statusOf(inst) {
+	if (inst.state === 'revoked') return 'revoked';
+	if (inst.expires_at && inst.expires_at <= now) return 'expired';
+	return 'active';
+}
+function paginate(list, q) {
+	const total = list.length;
+	const limit = q.limit ? Number(q.limit) : 50;
+	const offset = q.offset ? Number(q.offset) : 0;
+	return { items: list.slice(offset, offset + limit), total };
+}
+
+// ---------- request dispatch ----------
+const server = http.createServer(async (req, res) => {
+	if (req.method === 'OPTIONS') {
+		cors(res);
+		res.writeHead(204);
+		return res.end();
+	}
+	cors(res);
+	const u = new URL(req.url, `http://localhost:${PORT}`);
+	const path = u.pathname;
+	const q = Object.fromEntries(u.searchParams);
+	const m = req.method;
+	if (!path.startsWith(P)) return err(res, 404, 'not_found', `unknown path ${path}`);
+	const rp = path.slice(P.length) || '/';
+
+	// Capability discovery is intentionally public: /info answers without auth
+	// even when MOCK_AUTH=1 (the admin API requires auth everywhere else).
+	if (rp === '/info' && m === 'GET') {
+		return json(res, 200, { software_version: '0.1.0-mock', api_version: '1.0.0', features: FEATURE_STATES });
+	}
+
+	if (!authOk(req)) return err(res, 401, 'invalid_request', 'authentication failed');
+
+	// entity configuration
+	if (rp === '/entity-configuration' && m === 'GET') return json(res, 200, publishedEC);
+	if (rp === '/entity-configuration/config' && m === 'GET') return json(res, 200, ecConfig);
+	if (rp === '/entity-configuration/config' && m === 'PUT') { Object.assign(ecConfig, stripUndef(await body(req))); return json(res, 200, ecConfig); }
+	if (rp === '/entity-configuration/config' && m === 'PATCH') { Object.assign(ecConfig, stripUndef(await body(req))); return json(res, 200, ecConfig); }
+	if (rp === '/entity-configuration/config' && m === 'DELETE') { for (const k of Object.keys(ecConfig)) delete ecConfig[k]; return json(res, 204, ''); }
+	if (rp === '/entity-configuration/jwks' && m === 'GET') return json(res, 200, publishedEC.jwks);
+
+	// trust marks in EC
+	if (rp === '/entity-configuration/config/trust-marks' && m === 'GET') return json(res, 200, ecConfig.trust_marks);
+	if (rp === '/entity-configuration/config/trust-marks' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.trust_mark_type && !b.trust_mark) return err(res, 400, 'invalid_request', 'trust_mark_type or trust_mark required');
+		if (ecConfig.trust_marks.some((t) => t.trust_mark_type === b.trust_mark_type)) return err(res, 409, 'invalid_request', 'trust mark type already added');
+		const created = { id: uid(), trust_mark_type: b.trust_mark_type ?? null, ...b };
+		ecConfig.trust_marks.push(created);
+		return json(res, 201, created);
+	}
+	if (rp.startsWith('/entity-configuration/config/trust-marks/')) {
+		const id = rp.split('/').pop();
+		const idx = ecConfig.trust_marks.findIndex((t) => String(t.id) === id);
+		if (idx < 0) return err(res, 404, 'not_found', 'trust mark not found');
+		if (m === 'GET') return json(res, 200, ecConfig.trust_marks[idx]);
+		if (m === 'PUT') { ecConfig.trust_marks[idx] = { id: Number(id), ...stripUndef(await body(req)) }; return json(res, 200, ecConfig.trust_marks[idx]); }
+		if (m === 'PATCH') { Object.assign(ecConfig.trust_marks[idx], stripUndef(await body(req))); return json(res, 200, ecConfig.trust_marks[idx]); }
+		if (m === 'DELETE') { ecConfig.trust_marks.splice(idx, 1); return json(res, 204, ''); }
+	}
+
+	// audit log (filters + pagination)
+	if (rp === '/auditlog' && m === 'GET') {
+		let list = auditEvents.filter((e) => {
+			if (q.since && e.timestamp < Number(q.since)) return false;
+			if (q.until && e.timestamp > Number(q.until)) return false;
+			if (q.type && e.type !== q.type) return false;
+			if (q.resource_type && e.resource_type !== q.resource_type) return false;
+			if (q.resource_id && e.resource_id !== q.resource_id) return false;
+			if (q.actor && e.actor !== q.actor) return false;
+			if (q.auth_method && e.auth_method !== q.auth_method) return false;
+			if (q.outcome && e.outcome !== q.outcome) return false;
+			return true;
+		});
+		const { items, total } = paginate(list, q);
+		return json(res, 200, { events: items, pagination: { total, limit: Number(q.limit || 50), offset: Number(q.offset || 0) } });
+	}
+
+	// authorities
+	if (rp === '/authorities' && m === 'GET') return json(res, 200, authorities);
+	if (rp === '/authorities' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.entity_id) return err(res, 400, 'invalid_request', 'entity_id required');
+		const created = { id: uid(), description: '', entity_id: b.entity_id, ...b };
+		authorities.push(created);
+		audit('created', 'authority', created.id, { after: created });
+		return json(res, 201, created);
+	}
+	if (rp.startsWith('/authorities/')) {
+		const item = findById(authorities, rp.split('/').pop());
+		if (!item) return err(res, 404, 'not_found', 'authority hint not found');
+		if (m === 'GET') return json(res, 200, item);
+		if (m === 'PUT') { Object.assign(item, stripUndef(await body(req))); return json(res, 200, item); }
+		if (m === 'PATCH') { const b = stripUndef(await body(req)); for (const k of Object.keys(b)) b[k] === null ? delete item[k] : (item[k] = b[k]); return json(res, 200, item); }
+		if (m === 'DELETE') { authorities.splice(authorities.indexOf(item), 1); return json(res, 204, ''); }
+	}
+
+	// federation endpoints
+	if (rp === '/federation-endpoints' && m === 'GET') return json(res, 200, endpoints);
+	if (rp === '/federation-endpoints' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.type) return err(res, 400, 'invalid_request', 'type required');
+		if (endpoints.some((e) => e.type === b.type)) return err(res, 409, 'invalid_request', 'endpoint already exists');
+		const created = { auth_enabled: false, path: null, url: null, ...b };
+		endpoints.push(created);
+		return json(res, 201, created);
+	}
+	{
+		const mm = rp.match(/^\/federation-endpoints\/([^/]+)$/);
+		if (mm) {
+			const item = endpoints.find((e) => e.type === decodeURIComponent(mm[1]));
+			if (!item) return err(res, 404, 'not_found', 'endpoint not found');
+			if (m === 'GET') return json(res, 200, item);
+			if (m === 'PUT') { Object.assign(item, stripUndef(await body(req))); return json(res, 200, item); }
+			if (m === 'PATCH') { Object.assign(item, stripUndef(await body(req))); return json(res, 200, item); }
+			if (m === 'DELETE') { endpoints.splice(endpoints.indexOf(item), 1); return json(res, 204, ''); }
+		}
+	}
+
+	// keys
+	if (rp === '/keys' && m === 'GET') return json(res, 200, keys);
+	if (rp === '/keys' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.key) return err(res, 400, 'invalid_request', 'key required');
+		const created = { kid: b.key.kid, key: b.key, iat: b.iat ?? now, nbf: b.nbf ?? now, exp: b.exp ?? null, revoked_at: null, reason: null };
+		keys.push(created);
+		return json(res, 201, created);
+	}
+	{
+		const mm = rp.match(/^\/keys\/([^/]+)$/);
+		if (mm) {
+			const k = keys.find((x) => x.kid === decodeURIComponent(mm[1]));
+			if (!k) return err(res, 404, 'not_found', 'key not found');
+			if (m === 'POST') {
+				const b = stripUndef(await body(req));
+				const created = { kid: b.key.kid, key: b.key, iat: b.iat ?? now, nbf: b.nbf ?? now, exp: b.exp ?? null, revoked_at: null, reason: null };
+				k.exp = b.old_key_exp ?? k.exp;
+				keys.push(created);
+				return json(res, 201, created);
+			}
+			if (m === 'PUT') { const b = stripUndef(await body(req)); if ('exp' in b) k.exp = b.exp; return json(res, 200, k); }
+			if (m === 'DELETE') {
+				if (q.revoke === 'true') { k.revoked_at = now; k.reason = q.reason || null; } else { keys.splice(keys.indexOf(k), 1); }
+				return json(res, 204, '');
+			}
+		}
+	}
+
+	// kms
+	if (rp === '/kms' && m === 'GET') return json(res, 200, kmsState);
+	if (rp === '/kms/alg' && m === 'PUT') { kmsState.alg = (await body(req)).trim(); return json(res, 200, kmsState); }
+	if (rp === '/kms/rsa-key-len' && m === 'PUT') { kmsState.rsa_key_len = Number(await body(req)); return json(res, 200, kmsState); }
+	if (rp === '/kms/rotation' && m === 'GET') return json(res, 200, kmsState.rotation);
+	if (rp === '/kms/rotation' && m === 'PUT') { kmsState.rotation = stripUndef(await body(req)); return json(res, 200, kmsState.rotation); }
+	if (rp === '/kms/rotation' && m === 'PATCH') { Object.assign(kmsState.rotation, stripUndef(await body(req))); return json(res, 200, kmsState.rotation); }
+	if (rp === '/kms/rotate' && m === 'POST') return json(res, 202, '');
+
+	// subordinate general config / policies
+	if (rp === '/subordinates/config' && m === 'GET') return json(res, 200, subConfig);
+	if (rp === '/subordinates/config' && m === 'PUT') { Object.assign(subConfig, stripUndef(await body(req))); return json(res, 200, subConfig); }
+	if (rp === '/subordinates/config' && m === 'PATCH') { Object.assign(subConfig, stripUndef(await body(req))); return json(res, 200, subConfig); }
+	if (rp === '/subordinates/config' && m === 'DELETE') { for (const k of Object.keys(subConfig)) delete subConfig[k]; return json(res, 204, ''); }
+	if (rp === '/subordinates/constraints' && m === 'GET') return json(res, 200, generalConstraints);
+	if (rp === '/subordinates/constraints' && m === 'PUT') { Object.assign(generalConstraints, stripUndef(await body(req))); return json(res, 200, generalConstraints); }
+	if (rp === '/subordinates/constraints' && m === 'PATCH') { Object.assign(generalConstraints, stripUndef(await body(req))); return json(res, 200, generalConstraints); }
+	if (rp === '/subordinates/constraints' && m === 'DELETE') { for (const k of Object.keys(generalConstraints)) delete generalConstraints[k]; return json(res, 204, ''); }
+	if (rp === '/subordinates/metadata-policy' && m === 'GET') return json(res, 200, generalMetaPolicy);
+	if (rp === '/subordinates/metadata-policy' && m === 'PUT') { Object.assign(generalMetaPolicy, stripUndef(await body(req))); return json(res, 200, generalMetaPolicy); }
+	if (rp === '/subordinates/metadata-policy' && m === 'PATCH') { Object.assign(generalMetaPolicy, stripUndef(await body(req))); return json(res, 200, generalMetaPolicy); }
+	if (rp === '/subordinates/metadata-policy' && m === 'DELETE') { for (const k of Object.keys(generalMetaPolicy)) delete generalMetaPolicy[k]; return json(res, 204, ''); }
+	if (rp.startsWith('/subordinates/metadata-policy/') && m === 'PUT') {
+		const et = decodeURIComponent(rp.slice('/subordinates/metadata-policy/'.length));
+		generalMetaPolicy[et] = stripUndef(await body(req));
+		return json(res, 200, generalMetaPolicy[et]);
+	}
+	if (rp === '/subordinates/metadata-policy-crit' && m === 'GET') return json(res, 200, critOps);
+	if (rp === '/subordinates/metadata-policy-crit' && m === 'POST') { const name = String(await body(req)).trim(); if (!critOps.includes(name)) critOps.push(name); return json(res, 201, ''); }
+	if (rp === '/subordinates/metadata-policy-crit' && m === 'PUT') { const arr = await body(req); critOps.length = 0; critOps.push(...arr); return json(res, 200, critOps); }
+	{
+		const mm = rp.match(/^\/subordinates\/metadata-policy-crit\/([^/]+)$/);
+		if (mm) {
+			const op = decodeURIComponent(mm[1]);
+			const i = critOps.indexOf(op);
+			if (i >= 0) critOps.splice(i, 1);
+			return json(res, 204, '');
+		}
+	}
+
+	// subordinates collection
+	if (rp === '/subordinates' && m === 'GET') {
+		let list = subordinates.filter((s) => {
+			if (q.entity_type && !(s.registered_entity_types || []).includes(q.entity_type)) return false;
+			if (q.status && s.status !== q.status) return false;
+			return true;
+		});
+		return json(res, 200, list);
+	}
+	if (rp === '/subordinates' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.entity_id) return err(res, 400, 'invalid_request', 'entity_id required');
+		if (subordinates.some((s) => s.entity_id === b.entity_id)) return err(res, 409, 'invalid_request', 'subordinate already exists');
+		const status = b.status || 'active';
+		if (status === 'active' && (!b.jwks || !b.jwks.keys || !b.jwks.keys.length)) return err(res, 400, 'invalid_request', 'active status requires at least one JWK');
+		const created = { id: uid(), entity_id: b.entity_id, status, description: b.description || '', registered_entity_types: b.registered_entity_types || [], enable_jwks_update: !!b.enable_jwks_update, jwks_poll_interval: b.jwks_poll_interval || 0, jwks: b.jwks || { keys: [] }, metadata: {}, metadata_policy: {}, constraints: {}, additional_claims: {}, crit: [] };
+		subordinates.push(created);
+		audit('created', 'subordinate', created.id, { after: created });
+		return json(res, 201, created);
+	}
+
+	// subordinate detail + nested routes
+	{
+		const mm = rp.match(/^\/subordinates\/([^/]+)$/);
+		if (mm) {
+			const sub = findById(subordinates, mm[1]);
+			if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+			if (m === 'GET') return json(res, 200, sub);
+			if (m === 'PUT') { const b = stripUndef(await body(req)); Object.assign(sub, b); sub.id = Number(sub.id); return json(res, 200, sub); }
+			if (m === 'PATCH') { const b = stripUndef(await body(req)); for (const k of Object.keys(b)) b[k] === null ? delete sub[k] : (sub[k] = b[k]); return json(res, 200, sub); }
+			if (m === 'DELETE') { subordinates.splice(subordinates.indexOf(sub), 1); return json(res, 204, ''); }
+		}
+	}
+	{
+		const mm = rp.match(/^\/subordinates\/([^/]+)\/status$/);
+		if (mm) {
+			const sub = findById(subordinates, mm[1]);
+			if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+			const b = stripUndef(await body(req));
+			if (!b.status) return err(res, 400, 'invalid_request', 'status required');
+			if (b.expected_status && sub.status !== b.expected_status) {
+				return err(res, 409, 'conflict', `status changed under you: expected ${b.expected_status}, found ${sub.status}`);
+			}
+			if (b.status === 'active' && (!sub.jwks || !sub.jwks.keys || !sub.jwks.keys.length)) return err(res, 400, 'invalid_request', 'active status requires at least one JWK');
+			const before = { ...sub };
+			sub.status = b.status;
+			audit('subordinate_status_replaced', 'subordinate', sub.id, { before, after: { ...sub } });
+			return json(res, 200, sub);
+		}
+	}
+	{
+		const mm = rp.match(/^\/subordinates\/([^/]+)\/enroll-check$/);
+		if (mm) {
+			const sub = findById(subordinates, mm[1]);
+			if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+			if (process.env.MOCK_ENROLL_BUSY === '1') return err(res, 503, 'enroll_check_busy', 'too many enroll checks running');
+			if (sub.entity_id.includes('norefuse')) return json(res, 200, { configured: true, ok: false, reason_code: 'refused', reason: 'entity rejected by checker', entity_types: sub.registered_entity_types });
+			return json(res, 200, { configured: true, ok: true, entity_types: sub.registered_entity_types });
+		}
+	}
+	{
+		const mm = rp.match(/^\/subordinates\/([^/]+)\/jwks$/);
+		if (mm) {
+			const sub = findById(subordinates, mm[1]);
+			if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+			if (m === 'POST') { const jwk = stripUndef(await body(req)); sub.jwks = sub.jwks || { keys: [] }; sub.jwks.keys.push(jwk); return json(res, 201, sub.jwks); }
+			if (m === 'PUT') { sub.jwks = stripUndef(await body(req)); return json(res, 200, sub.jwks); }
+		}
+	}
+	{
+		const mm = rp.match(/^\/subordinates\/([^/]+)\/jwks\/([^/]+)$/);
+		if (mm) {
+			const sub = findById(subordinates, mm[1]);
+			if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+			if (m === 'DELETE') {
+				sub.jwks = sub.jwks || { keys: [] };
+				sub.jwks.keys = sub.jwks.keys.filter((k) => k.kid !== decodeURIComponent(mm[2]));
+				return json(res, 200, sub.jwks);
+			}
+		}
+	}
+	{
+		const mm = rp.match(/^\/subordinates\/([^/]+)\/(metadata|metadata-policy|constraints)$/);
+		if (mm) {
+			const sub = findById(subordinates, mm[1]);
+			if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+			const key = mm[2];
+			if (m === 'GET') return json(res, 200, sub[key] ?? {});
+			if (m === 'PUT') { sub[key] = stripUndef(await body(req)); return json(res, 200, sub[key]); }
+			if (m === 'PATCH') { sub[key] = { ...(sub[key] || {}), ...stripUndef(await body(req)) }; return json(res, 200, sub[key]); }
+			if (m === 'DELETE') { sub[key] = {}; return json(res, 204, ''); }
+		}
+	}
+	{
+		const mm = rp.match(/^\/subordinates\/([^/]+)\/metadata\/([^/]+)$/);
+		if (mm) {
+			const sub = findById(subordinates, mm[1]);
+			if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+			const et = decodeURIComponent(mm[2]);
+			if (m === 'PUT') { sub.metadata = sub.metadata || {}; sub.metadata[et] = stripUndef(await body(req)); return json(res, 200, sub.metadata[et]); }
+		}
+	}
+	{
+		const mm = rp.match(/^\/subordinates\/([^/]+)\/metadata-policy\/([^/]+)$/);
+		if (mm) {
+			const sub = findById(subordinates, mm[1]);
+			if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+			const et = decodeURIComponent(mm[2]);
+			if (m === 'PUT') { sub.metadata_policy = sub.metadata_policy || {}; sub.metadata_policy[et] = stripUndef(await body(req)); return json(res, 200, sub.metadata_policy[et]); }
+		}
+	}
+	if (rp.match(/^\/subordinates\/[^/]+\/statement$/) && m === 'GET') {
+		const sub = findById(subordinates, rp.split('/')[2]);
+		if (!sub) return err(res, 404, 'not_found', 'subordinate not found');
+		return json(res, 200, { iss: 'https://example.org', sub: sub.entity_id, iat: now, exp: now + 86400, jwks: sub.jwks, metadata_policy: sub.metadata_policy });
+	}
+
+	// trust anchors
+	if (rp === '/trust-anchors' && m === 'GET') return json(res, 200, trustAnchors);
+	if (rp === '/trust-anchors' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.entity_id) return err(res, 400, 'invalid_request', 'entity_id required');
+		if (trustAnchors.some((t) => t.entity_id === b.entity_id)) return err(res, 409, 'invalid_request', 'trust anchor already exists');
+		const created = { id: uid(), entity_id: b.entity_id, enable_jwks_update: !!b.enable_jwks_update, key_poll_interval: b.key_poll_interval || 0, jwks: b.jwks || undefined };
+		trustAnchors.push(created);
+		audit('created', 'trust_anchor', created.id, { after: created });
+		return json(res, 201, created);
+	}
+	{
+		const mm = rp.match(/^\/trust-anchors\/([^/]+)$/);
+		if (mm) {
+			const ta = findById(trustAnchors, mm[1]);
+			if (!ta) return err(res, 404, 'not_found', 'trust anchor not found');
+			if (m === 'GET') return json(res, 200, ta);
+			if (m === 'PUT') { Object.assign(ta, stripUndef(await body(req))); return json(res, 200, ta); }
+			if (m === 'PATCH') { const b = stripUndef(await body(req)); for (const k of Object.keys(b)) b[k] === null ? delete ta[k] : (ta[k] = b[k]); return json(res, 200, ta); }
+			if (m === 'DELETE') { trustAnchors.splice(trustAnchors.indexOf(ta), 1); return json(res, 204, ''); }
+		}
+	}
+
+	// trust marks: types / issuers / owners
+	if (rp === '/trust-marks/types' && m === 'GET') return json(res, 200, trustMarkTypes);
+	if (rp === '/trust-marks/types' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.trust_mark_type) return err(res, 400, 'invalid_request', 'trust_mark_type required');
+		const created = { id: uid(), trust_mark_type: b.trust_mark_type, description: b.description || '', trust_mark_issuers: [], trust_mark_owner: null };
+		trustMarkTypes.push(created);
+		return json(res, 201, created);
+	}
+	{
+		const mm = rp.match(/^\/trust-marks\/types\/([^/]+)$/);
+		if (mm) {
+			const t = findById(trustMarkTypes, mm[1]);
+			if (!t) return err(res, 404, 'not_found', 'trust mark type not found');
+			if (m === 'GET') return json(res, 200, t);
+			if (m === 'PUT') { const b = stripUndef(await body(req)); if (b.trust_mark_type) t.trust_mark_type = b.trust_mark_type; Object.assign(t, b); return json(res, 200, t); }
+			if (m === 'PATCH') { const b = stripUndef(await body(req)); for (const k of Object.keys(b)) b[k] === null ? delete t[k] : (t[k] = b[k]); return json(res, 200, t); }
+			if (m === 'DELETE') { trustMarkTypes.splice(trustMarkTypes.indexOf(t), 1); return json(res, 204, ''); }
+		}
+	}
+	if (rp === '/trust-marks/issuers' && m === 'GET') return json(res, 200, trustMarkIssuers);
+	if (rp === '/trust-marks/issuers' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.issuer) return err(res, 400, 'invalid_request', 'issuer required');
+		const created = { id: uid(), issuer: b.issuer, description: b.description || '', trust_mark_types: [] };
+		trustMarkIssuers.push(created);
+		return json(res, 201, created);
+	}
+	{
+		const mm = rp.match(/^\/trust-marks\/issuers\/([^/]+)$/);
+		if (mm) {
+			const t = findById(trustMarkIssuers, mm[1]);
+			if (!t) return err(res, 404, 'not_found', 'issuer not found');
+			if (m === 'GET') return json(res, 200, t);
+			if (m === 'PUT') { Object.assign(t, stripUndef(await body(req))); return json(res, 200, t); }
+			if (m === 'PATCH') { const b = stripUndef(await body(req)); for (const k of Object.keys(b)) b[k] === null ? delete t[k] : (t[k] = b[k]); return json(res, 200, t); }
+			if (m === 'DELETE') { trustMarkIssuers.splice(trustMarkIssuers.indexOf(t), 1); return json(res, 204, ''); }
+		}
+	}
+	if (rp === '/trust-marks/owners' && m === 'GET') return json(res, 200, trustMarkOwners);
+	if (rp === '/trust-marks/owners' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.entity_id || !b.jwks) return err(res, 400, 'invalid_request', 'entity_id and jwks required');
+		const created = { id: uid(), entity_id: b.entity_id, jwks: b.jwks, description: '', trust_mark_types: [] };
+		trustMarkOwners.push(created);
+		return json(res, 201, created);
+	}
+	{
+		const mm = rp.match(/^\/trust-marks\/owners\/([^/]+)$/);
+		if (mm) {
+			const t = findById(trustMarkOwners, mm[1]);
+			if (!t) return err(res, 404, 'not_found', 'owner not found');
+			if (m === 'GET') return json(res, 200, t);
+			if (m === 'PUT') { Object.assign(t, stripUndef(await body(req))); return json(res, 200, t); }
+			if (m === 'PATCH') { const b = stripUndef(await body(req)); for (const k of Object.keys(b)) b[k] === null ? delete t[k] : (t[k] = b[k]); return json(res, 200, t); }
+			if (m === 'DELETE') { trustMarkOwners.splice(trustMarkOwners.indexOf(t), 1); return json(res, 204, ''); }
+		}
+	}
+
+	// issuance specs + subjects
+	if (rp === '/trust-marks/issuance-spec' && m === 'GET') return json(res, 200, issuanceSpecs);
+	if (rp === '/trust-marks/issuance-spec' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.trust_mark_type) return err(res, 400, 'invalid_request', 'trust_mark_type required');
+		const created = { id: uid(), ...b };
+		issuanceSpecs.push(created);
+		return json(res, 201, created);
+	}
+	{
+		const mm = rp.match(/^\/trust-marks\/issuance-spec\/([^/]+)$/);
+		if (mm) {
+			const t = findById(issuanceSpecs, mm[1]);
+			if (!t) return err(res, 404, 'not_found', 'issuance spec not found');
+			if (m === 'GET') return json(res, 200, t);
+			if (m === 'PUT') { const b = stripUndef(await body(req)); Object.assign(t, b); return json(res, 200, t); }
+			if (m === 'PATCH') { Object.assign(t, stripUndef(await body(req))); return json(res, 200, t); }
+			if (m === 'DELETE') { issuanceSpecs.splice(issuanceSpecs.indexOf(t), 1); return json(res, 204, ''); }
+		}
+	}
+	{
+		const mm = rp.match(/^\/trust-marks\/issuance-spec\/([^/]+)\/subjects$/);
+		if (mm) {
+			const specId = mm[1];
+			if (!findById(issuanceSpecs, specId)) return err(res, 404, 'not_found', 'issuance spec not found');
+			subjectsBySpec[specId] = subjectsBySpec[specId] || [];
+			if (m === 'GET') {
+				let list = subjectsBySpec[specId];
+				if (q.status) list = list.filter((s) => s.status === q.status);
+				return json(res, 200, list);
+			}
+			if (m === 'POST') {
+				const b = stripUndef(await body(req));
+				if (!b.entity_id || !b.status) return err(res, 400, 'invalid_request', 'entity_id and status required');
+				const created = { id: uid(), ...b };
+				subjectsBySpec[specId].push(created);
+				return json(res, 201, created);
+			}
+		}
+	}
+	{
+		const mm = rp.match(/^\/trust-marks\/issuance-spec\/([^/]+)\/subjects\/([^/]+)$/);
+		if (mm) {
+			const list = subjectsBySpec[mm[1]] || [];
+			const s = list.find((x) => String(x.id) === mm[2]);
+			if (!s) return err(res, 404, 'not_found', 'subject not found');
+			if (m === 'GET') return json(res, 200, s);
+			if (m === 'PUT') { const b = stripUndef(await body(req)); Object.assign(s, b); return json(res, 200, s); }
+			if (m === 'PATCH') { const b = stripUndef(await body(req)); for (const k of Object.keys(b)) b[k] === null ? delete s[k] : (s[k] = b[k]); return json(res, 200, s); }
+			if (m === 'DELETE') { list.splice(list.indexOf(s), 1); return json(res, 204, ''); }
+		}
+	}
+
+	// instances
+	if (rp === '/trust-marks/instances' && m === 'GET') {
+		let list = instances.map((i) => ({ ...i, state: statusOf(i) }));
+		if (q.trust_mark_type) list = list.filter((i) => i.trust_mark_type === q.trust_mark_type);
+		if (q.sub) list = list.filter((i) => i.subject === q.sub);
+		if (q.state) list = list.filter((i) => i.state === q.state);
+		const { items, total } = paginate(list, q);
+		return json(res, 200, { instances: items, pagination: { total, limit: Number(q.limit || 50), offset: Number(q.offset || 0) } });
+	}
+
+	return err(res, 404, 'not_found', `unknown path ${m} ${rp}`);
+});
+
+function audit(type, resource_type, resource_id, data) {
+	auditEvents.unshift({
+		id: auditId++,
+		timestamp: now,
+		type,
+		resource_type,
+		resource_id: String(resource_id),
+		actor: 'admin',
+		auth_method: 'basic',
+		message: null,
+		outcome: 'success',
+		http_method: 'POST',
+		http_path: `/api/admin/v2/${resource_type}s`,
+		request_id: null,
+		data_before: data.before,
+		data_after: data.after
+	});
+}
+
+server.listen(PORT, () => {
+	const supportedCount = Object.values(FEATURE_STATES).filter((s) => s === 'supported').length;
+	const disabledCount = Object.values(FEATURE_STATES).filter((s) => s === 'disabled').length;
+	console.log(
+		`mock admin API on :${PORT} · ${supportedCount} supported / ${disabledCount} disabled / ` +
+			`${ALL_FEATURES.length - supportedCount - disabledCount} unsupported · auth=${AUTH}`
+	);
+	if (process.env.MOCK_FEATURES) console.log(`  supported set: ${[...SUPPORTED].join(', ')}`);
+	if (DISABLED.size) console.log(`  disabled: ${[...DISABLED].join(', ')}`);
+});

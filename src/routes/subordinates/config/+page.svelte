@@ -1,0 +1,39 @@
+<script lang="ts">
+	import { apiFetch } from '$lib/api/client';
+	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
+	import type { SubordinateConfig } from '$lib/api/types';
+
+	async function load(): Promise<SubordinateConfig> {
+		return apiFetch<SubordinateConfig>('GET', '/subordinates/config');
+	}
+	async function save(method: 'PUT' | 'PATCH', doc: unknown): Promise<SubordinateConfig> {
+		return apiFetch<SubordinateConfig>(method, '/subordinates/config', { body: doc });
+	}
+	async function reset(): Promise<void> {
+		await apiFetch<void>('DELETE', '/subordinates/config');
+	}
+</script>
+
+<div class="page">
+	<div class="page-header">
+		<h1>Subordinate Config</h1>
+		<a class="btn btn-sm" href="/subordinates">← Subordinates</a>
+	</div>
+	<JsonDocEditor
+		title="General subordinate configuration"
+		noun="subordinate configuration"
+		load={load}
+		save={save}
+		remove={reset}
+	/>
+	<p class="muted note">
+		Statement lifetime, additional claims (+ crit), general constraints and general metadata policies applied to
+		subordinate statements. PUT replaces; PATCH merges (RFC 7386); DELETE resets to defaults.
+	</p>
+</div>
+
+<style>
+	.note {
+		font-size: 12.5px;
+	}
+</style>

@@ -1,0 +1,250 @@
+<script lang="ts">
+	import '../app.css';
+	import type { Snippet } from 'svelte';
+	let { children }: { children: Snippet } = $props();
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { useAuth, isAuthenticated, logout } from '$lib/api/auth.svelte';
+	import { useInfo, loadInfo, resetInfo, featureState } from '$lib/api/info.svelte';
+	import { NAV } from '$lib/features';
+	import { setUnauthorizedHandler } from '$lib/api/errors';
+
+	const auth = useAuth();
+	const infoState = useInfo();
+	let showSidebar = $derived(isAuthenticated() && page.url.pathname !== '/login');
+
+	$effect(() => {
+		setUnauthorizedHandler(() => {
+			resetInfo();
+			goto('/login?expired=1');
+		});
+		return () => setUnauthorizedHandler(null);
+	});
+
+	$effect(() => {
+		if (!isAuthenticated() && page.url.pathname !== '/login') goto('/login', { replaceState: true });
+	});
+
+	$effect(() => {
+		if (showSidebar && !infoState.loading) {
+			loadInfo().catch(() => {
+				/* error shown in Instance nav/About pages */
+			});
+		}
+	});
+
+	function doLogout(): void {
+		logout();
+		resetInfo();
+		goto('/login');
+	}
+</script>
+
+{#if page.url.pathname === '/login'}
+	<main class="bare">
+		{@render children()}
+	</main>
+{:else if !isAuthenticated()}
+	<div class="gate">
+		<div class="spinner"></div>
+		<span class="muted">Redirecting to login…</span>
+	</div>
+{:else}
+	<div class="shell">
+		<aside class="sidebar">
+			<div class="brand">
+				<img class="logo" src="/fresnel.svg" alt="Fresnel logo" />
+				<div>
+					<div class="title">Fresnel</div>
+					<div class="sub mono">admin console</div>
+				</div>
+			</div>
+			<nav>
+				{#each NAV as group (group.title)}
+					{#if group.items.some((i) => featureState(i.feature) === 'supported')}
+						<div class="group">{group.title}</div>
+						{#each group.items as item (item.href)}
+							{#if featureState(item.feature) === 'supported'}
+								<a
+									href={item.href}
+									class:active={page.url.pathname === item.href ||
+										(item.href !== '/' && page.url.pathname.startsWith(item.href))}
+								>
+									{item.label}
+								</a>
+							{:else if featureState(item.feature) === 'disabled'}
+								<span
+									class="nav-disabled"
+									title="Supported by this software, but not enabled on this instance"
+								>
+									<span>{item.label}</span>
+									<em class="tag">not enabled</em>
+								</span>
+							{/if}
+						{/each}
+					{/if}
+				{/each}
+			</nav>
+			<div class="foot">
+				<div class="who mono">
+					<span class="muted">{auth.value?.mode === 'basic' ? auth.value.user : 'token'}</span>
+					<button class="btn btn-ghost btn-sm" onclick={doLogout}>Sign out</button>
+				</div>
+			</div>
+		</aside>
+		<main class="content">
+			{#if infoState.error && !infoState.loading}
+				<div class="notice">Could not load /info: {infoState.error}</div>
+			{/if}
+			{@render children()}
+		</main>
+	</div>
+{/if}
+
+<style>
+	.bare {
+		min-height: 100vh;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: var(--sp-4);
+	}
+
+	.gate {
+		min-height: 100vh;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--sp-2);
+	}
+
+	.shell {
+		display: flex;
+		min-height: 100vh;
+	}
+
+	.sidebar {
+		width: 232px;
+		flex: none;
+		background: var(--surface);
+		border-right: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		position: sticky;
+		top: 0;
+		height: 100vh;
+		overflow-y: auto;
+	}
+
+	.brand {
+		display: flex;
+		gap: var(--sp-2);
+		align-items: center;
+		padding: var(--sp-4);
+		border-bottom: 1px solid var(--border);
+	}
+
+	.logo {
+		width: 26px;
+		height: 26px;
+		display: block;
+	}
+
+	.title {
+		font-weight: 650;
+		font-size: 14.5px;
+	}
+
+	.sub {
+		font-size: 11px;
+		color: var(--muted);
+	}
+
+	nav {
+		padding: var(--sp-3) var(--sp-2);
+		flex: 1;
+	}
+
+	.group {
+		font-size: 10.5px;
+		text-transform: uppercase;
+		letter-spacing: 1px;
+		color: var(--muted);
+		padding: var(--sp-3) var(--sp-2) var(--sp-1);
+		font-weight: 650;
+	}
+
+	nav a {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 6px 10px;
+		border-radius: var(--r-sm);
+		color: var(--fg);
+		font-size: 13px;
+		text-decoration: none;
+	}
+
+	nav a:hover {
+		background: #ffffff08;
+	}
+
+	nav a.active {
+		background: var(--accent-dim);
+		color: #FFE0B3;
+	}
+
+	.foot {
+		padding: var(--sp-3);
+		border-top: 1px solid var(--border);
+	}
+
+	.who {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-2);
+		font-size: 12px;
+	}
+
+	.content {
+		flex: 1;
+		padding: var(--sp-5);
+		min-width: 0;
+	}
+
+	.notice {
+		background: #f0b4291a;
+		border: 1px solid #f0b42955;
+		color: var(--warning);
+		border-radius: var(--r-sm);
+		padding: 8px 12px;
+		font-size: 12.5px;
+		font-family: var(--mono);
+		margin-bottom: var(--sp-4);
+		word-break: break-word;
+	}
+
+	.nav-disabled {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 6px 10px;
+		border-radius: var(--r-sm);
+		color: var(--muted);
+		font-size: 13px;
+		opacity: 0.55;
+	}
+
+	.nav-disabled .tag {
+		font-style: normal;
+		font-size: 9.5px;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+		color: var(--warning);
+		border: 1px solid #f0b42955;
+		border-radius: 999px;
+		padding: 1px 6px;
+	}
+</style>
