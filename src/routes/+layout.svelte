@@ -201,7 +201,7 @@
 
 	nav a.active {
 		background: var(--accent-dim);
-		color: #FFE0B3;
+		color: color-mix(in srgb, var(--accent) 45%, white);
 	}
 
 	.foot {

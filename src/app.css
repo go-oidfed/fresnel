@@ -8,11 +8,11 @@
 	--fg: #d8dee9;
 	--muted: #8b95a7;
 	--accent: #F59E0B;
-	--accent-dim: #5a4310;
+	--accent-dim: color-mix(in srgb, var(--accent) 30%, var(--bg));
 	--success: #3ecf8e;
 	--warning: #f0b429;
 	--error: #ff5c5c;
-	--focus: #F59E0B66;
+	--focus: color-mix(in srgb, var(--accent) 40%, transparent);
 
 	--sp-1: 4px;
 	--sp-2: 8px;
@@ -161,8 +161,8 @@ hr {
 }
 
 .btn-accent:hover:not(:disabled) {
-	background: #FFB84D;
-	border-color: #FFB84D;
+	background: color-mix(in srgb, var(--accent) 70%, white);
+	border-color: color-mix(in srgb, var(--accent) 70%, white);
 }
 
 .btn-danger {
@@ -330,8 +330,8 @@ table.data th.num {
 
 .badge-accent {
 	color: var(--accent);
-	border-color: #F59E0B44;
-	background: #F59E0B14;
+	border-color: color-mix(in srgb, var(--accent) 27%, transparent);
+	background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .tabs {

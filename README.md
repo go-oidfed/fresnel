@@ -80,10 +80,13 @@ that doesn't fit a flat env string belongs here. A missing file just means defau
 | `auth.method` | `basic` | Auth method the login screen uses: `basic` (username + password) or `token` (token header) |
 | `auth.tokenHeader` | `Authorization` | Token auth header name |
 | `auth.tokenPrefix` | `Bearer` | Prefix prepended to the token on `Authorization`; empty = raw token |
+| `theme.accent` | `#F59E0B` | Accent color (any CSS color); drives links, active nav, primary buttons, highlights |
 
 ```yaml
 admin:
   apiBase: http://localhost:8765/api/admin/v2
+theme:
+  accent: "#F59E0B"   # any CSS color; quote it so YAML doesn't read # as a comment
 auth:
   method: basic            # basic | token — fixed by config, not user-selectable
   tokenHeader: Authorization  # header name for token auth

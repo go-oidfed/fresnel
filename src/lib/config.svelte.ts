@@ -32,11 +32,18 @@ export interface AuthConfig {
 export interface FresnelConfig {
 	admin: AdminConfig;
 	auth: AuthConfig;
+	theme: ThemeConfig;
+}
+
+export interface ThemeConfig {
+	/** Accent color (any CSS color). Drives links, active states, primary buttons, highlights. */
+	accent: string;
 }
 
 const DEFAULTS: FresnelConfig = {
 	admin: { apiBase: 'http://localhost:8765/api/admin/v2' },
-	auth: { method: 'basic', tokenHeader: 'Authorization', tokenPrefix: 'Bearer' }
+	auth: { method: 'basic', tokenHeader: 'Authorization', tokenPrefix: 'Bearer' },
+	theme: { accent: '#F59E0B' }
 };
 
 interface ConfigState {
@@ -76,7 +83,8 @@ function parseConfig(raw: unknown): FresnelConfig {
 			method: pickEnum(root?.auth, 'method', ['basic', 'token'], DEFAULTS.auth.method),
 			tokenHeader: pickString(root?.auth, 'tokenHeader', DEFAULTS.auth.tokenHeader),
 			tokenPrefix: pickString(root?.auth, 'tokenPrefix', DEFAULTS.auth.tokenPrefix)
-		}
+		},
+		theme: { accent: pickString(root?.theme, 'accent', DEFAULTS.theme.accent) }
 	};
 }
 
@@ -94,6 +102,9 @@ export async function loadConfig(): Promise<void> {
 		state.loadError = String(e);
 	} finally {
 		state.value.admin.apiBase = state.value.admin.apiBase.replace(/\/+$/, '');
+		// The accent drives every theme derivative (color-mix in app.css); set it
+		// on the root so the whole stylesheet follows the configured color.
+		document.documentElement.style.setProperty('--accent', state.value.theme.accent);
 		state.ready = true;
 		loading = false;
 	}

@@ -4,6 +4,11 @@
 admin:
   apiBase: http://localhost:8765/api/admin/v2
 
+theme:
+  # Accent color (any CSS color). Drives links, active states, primary buttons,
+  # and highlights. Quote it — YAML would treat a bare #... as a comment.
+  accent: "#F59E0B"
+
 auth:
   # Fixed auth method for this deployment; the login screen does not let users
   # pick one. "basic" = username + password, "token" = token header.
