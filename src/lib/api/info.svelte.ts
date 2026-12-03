@@ -4,7 +4,7 @@
 // State lives in a non-exported $state object; components read it through
 // useInfo() (returning the reactive object) and use hasFeature().
 import { apiFetch } from './client';
-import type { Feature, FeatureState, Info } from './types';
+import type { Feature, FeatureState, Info, Privileges } from './types';
 
 export interface InfoState {
 	info: Info | null;
@@ -33,6 +33,22 @@ export function featureState(f: string | undefined | null): FeatureState {
 /** True only for features reported as `supported` (implemented and functional). */
 export function hasFeature(f: string | undefined | null): boolean {
 	return featureState(f) === 'supported';
+}
+
+/** The caller's effective per-group privileges (ro|rw) from /info, or null. */
+export function privileges(): Privileges | null {
+	return _info.info?.privileges ?? null;
+}
+
+/**
+ * Whether the caller may mutate a privilege route-group (rw). When /info does
+ * not report privileges (old instance) or the group is absent, the backend
+ * treats the principal as a legacy full admin — allow and let the API decide.
+ */
+export function canWrite(group: string): boolean {
+	const p = _info.info?.privileges;
+	if (!p) return true;
+	return (p[group] ?? 'rw') === 'rw';
 }
 
 /** Loads /info once per session; concurrent callers share one request. */

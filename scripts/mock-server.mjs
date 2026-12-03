@@ -2,8 +2,11 @@
 // Supports the full feature surface. /info reports a 3-state FeatureState map
 // (see the spec): MOCK_FEATURES restricts the `supported` set (the rest become
 // `unsupported`), MOCK_DISABLED_FEATURES marks implemented-but-not-enabled
-// features (`disabled`). MOCK_AUTH=1 enforces basic admin:admin / Bearer secret.
+// features (`disabled`). MOCK_AUTH=1 enables user management and token auth:
+// POST /login issues session tokens, /users and /tokens are CRUD; without it
+// the API is open and the auth/user features are reported unsupported.
 import http from 'node:http';
+import crypto from 'node:crypto';
 
 const PORT = Number(process.env.PORT || 8765);
 const P = '/api/admin/v2';
@@ -16,7 +19,8 @@ const ALL_FEATURES = [
 	'general_metadata_policy', 'general_metadata_policy_entity_type', 'general_constraints',
 	'metadata_policy_crit', 'enroll_check', 'trust_anchors', 'trust_mark_types',
 	'trust_mark_issuers', 'trust_mark_owners', 'trust_mark_issuance', 'trust_mark_subjects',
-	'trust_mark_instances', 'eligibility_check', 'users'
+	'trust_mark_instances', 'eligibility_check', 'users',
+	'auth:basic', 'auth:session_tokens', 'auth:service_tokens', 'auth:actor_overwrite', 'auth:privileges'
 ];
 const DISABLED = new Set((process.env.MOCK_DISABLED_FEATURES || '').split(',').filter(Boolean));
 const SUPPORTED = new Set(
@@ -24,15 +28,33 @@ const SUPPORTED = new Set(
 		? ALL_FEATURES.filter((f) => process.env.MOCK_FEATURES.split(',').includes(f))
 		: ALL_FEATURES
 );
-const FEATURE_STATES = Object.fromEntries(
-	ALL_FEATURES.map((f) => [f, DISABLED.has(f) ? 'disabled' : SUPPORTED.has(f) ? 'supported' : 'unsupported'])
-);
 const AUTH = process.env.MOCK_AUTH === '1';
+// Auth/user management surfaces exist only when users are stored (MOCK_AUTH=1).
+const AUTH_FEATURES = new Set(['users', 'auth:basic', 'auth:session_tokens', 'auth:service_tokens', 'auth:actor_overwrite', 'auth:privileges']);
+const FEATURE_STATES = Object.fromEntries(
+	ALL_FEATURES.map((f) => {
+		if (AUTH_FEATURES.has(f) && !AUTH) return [f, 'unsupported'];
+		return [f, DISABLED.has(f) ? 'disabled' : SUPPORTED.has(f) ? 'supported' : 'unsupported'];
+	})
+);
+const PRIVILEGE_GROUPS = ['users', 'keys', 'kms', 'subordinates', 'enroll_check', 'trust_marks', 'trust_anchors', 'federation_endpoints', 'auditlog', 'tokens'];
 
 // ---------- state ----------
 let nextId = 1000;
 const uid = () => nextId++;
 const now = Math.floor(Date.now() / 1000);
+const iso = (t) => new Date(t * 1000).toISOString();
+
+// users + tokens (token auth management)
+const usersList = AUTH
+	? [{ id: 1, username: 'admin', password: 'admin', display_name: 'Admin', disabled: false, privileges: '', created_at: iso(now), updated_at: iso(now) }]
+	: [];
+const sessionTokensByValue = new Map(); // raw session token value -> token record
+const tokens = []; // service tokens (and revoked sessions), id-keyed
+let nextTokenId = 100;
+let nextUserId = 2;
+const issueTokenValue = (prefix) => `${prefix}-${crypto.randomUUID()}`;
+const ACTIVE_SESSION_TTL = 8 * 3600;
 
 const trustAnchors = [
 	{ id: uid(), entity_id: 'https://ta.example.org', enable_jwks_update: false, key_poll_interval: 0, jwks: { keys: [{ kty: 'EC', crv: 'P-256', kid: 'ta-1', alg: 'ES256', use: 'sig' }] } }
@@ -88,7 +110,7 @@ const publishedEC = {
 
 // audit log seed
 const auditTypes = ['created', 'replaced', 'updated', 'deleted', 'subordinate_status_replaced', 'trust_mark_granted'];
-const resourceTypes = ['subordinate', 'trust_anchor', 'trust_mark_type', 'key', 'user'];
+const resourceTypes = ['subordinate', 'trust_anchor', 'trust_mark_type', 'key', 'user', 'token'];
 let auditId = 1000;
 const auditEvents = Array.from({ length: 137 }, (_, i) => {
 	const ts = now - i * 137;
@@ -125,10 +147,57 @@ function body(req) {
 		});
 	});
 }
+function basicCreds(h) {
+	const m = /^Basic (.+)$/.exec(h || '');
+	if (!m) return null;
+	try {
+		const d = Buffer.from(m[1], 'base64').toString('utf8');
+		const i = d.indexOf(':');
+		if (i < 0) return null;
+		return { user: d.slice(0, i), password: d.slice(i + 1) };
+	} catch {
+		return null;
+	}
+}
+
+function findUser(username) {
+	return usersList.find((u) => u.username === username);
+}
+
+function tokenActive(t) {
+	return !!t && !t.revoked_at && (!t.expires_at || new Date(t.expires_at).getTime() > Date.now());
+}
+
+/** Strips the internal password from a stored user record. */
+function toUser(u) {
+	const { password, ...rest } = u;
+	return rest;
+}
+
+/** Strips the raw value from a stored token record. */
+function tokenView(t) {
+	const { value, ...rest } = t;
+	return rest;
+}
+
 function authOk(req) {
 	if (!AUTH) return true;
 	const h = req.headers['authorization'] || '';
-	return h === 'Basic ' + Buffer.from('admin:admin').toString('base64') || h === 'Bearer secret';
+	const c = basicCreds(h);
+	if (c) {
+		const u = findUser(c.user);
+		return !!u && !u.disabled && u.password === c.password;
+	}
+	const m = /^Bearer (.+)$/.exec(h);
+	if (m) {
+		const value = m[1];
+		if (value === 'secret') return true; // legacy mock token
+		const session = sessionTokensByValue.get(value);
+		if (session && tokenActive(session)) return true;
+		const t = tokens.find((x) => x.kind === 'service' && x.value === value);
+		if (t && tokenActive(t)) return true;
+	}
+	return false;
 }
 function cors(res) {
 	res.setHeader('Access-Control-Allow-Origin', '*');
@@ -177,10 +246,151 @@ const server = http.createServer(async (req, res) => {
 	// Capability discovery is intentionally public: /info answers without auth
 	// even when MOCK_AUTH=1 (the admin API requires auth everywhere else).
 	if (rp === '/info' && m === 'GET') {
-		return json(res, 200, { software_version: '0.1.0-mock', api_version: '1.0.0', features: FEATURE_STATES });
+		const info = { software_version: '0.1.0-mock', api_version: '1.0.0', features: FEATURE_STATES };
+		if (AUTH) info.privileges = Object.fromEntries(PRIVILEGE_GROUPS.map((g) => [g, 'rw']));
+		return json(res, 200, info);
+	}
+
+	// session login / logout (unauthenticated; absent without MOCK_AUTH)
+	if (rp === '/login' && m === 'POST') {
+		if (!AUTH) return err(res, 404, 'not_found', 'no session-token endpoint on this instance');
+		const c = basicCreds(req.headers['authorization'] || '');
+		if (!c) return err(res, 401, 'invalid_client', 'basic credentials required');
+		const u = findUser(c.user);
+		if (!u || u.disabled || u.password !== c.password) return err(res, 401, 'invalid_client', 'invalid credentials');
+		const t = Math.floor(Date.now() / 1000);
+		const value = issueTokenValue('mock-session');
+		const rec = {
+			id: nextTokenId++,
+			kind: 'session',
+			name: u.username,
+			actor: u.username,
+			allow_actor_override: false,
+			owner_username: u.username,
+			privileges: u.privileges ?? '',
+			created_at: iso(t),
+			expires_at: iso(t + ACTIVE_SESSION_TTL),
+			revoked_at: null,
+			value
+		};
+		sessionTokensByValue.set(value, rec);
+		tokens.push(rec);
+		audit('created', 'token', rec.id, { after: { kind: 'session', actor: u.username } });
+		return json(res, 200, { access_token: value, token_type: 'Bearer', expires_in: ACTIVE_SESSION_TTL, actor: u.username });
+	}
+	if (rp === '/logout' && m === 'POST') {
+		if (!AUTH) return err(res, 404, 'not_found', 'no session-token endpoint on this instance');
+		const mm = /^Bearer (.+)$/.exec(req.headers['authorization'] || '');
+		const rec = mm ? sessionTokensByValue.get(mm[1]) : undefined;
+		if (!rec) return err(res, 401, 'invalid_client', 'invalid session token');
+                rec.revoked_at = iso(Math.floor(Date.now() / 1000));
+		sessionTokensByValue.delete(mm[1]);
+		audit('deleted', 'token', rec.id, { after: { kind: 'session' } });
+		return json(res, 204, '');
 	}
 
 	if (!authOk(req)) return err(res, 401, 'invalid_request', 'authentication failed');
+
+	// users (user management)
+	if (rp === '/users' && m === 'GET') return json(res, 200, usersList.map(toUser));
+	if (rp === '/users' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.username || !b.password) return err(res, 400, 'invalid_request', 'username and password are required');
+		if (findUser(b.username)) return err(res, 409, 'invalid_request', 'user already exists');
+		const t = Math.floor(Date.now() / 1000);
+		const created = {
+			id: nextUserId++,
+			username: b.username,
+			password: b.password,
+			display_name: b.display_name ?? '',
+			disabled: false,
+			privileges: '',
+			created_at: iso(t),
+			updated_at: iso(t)
+		};
+		usersList.push(created);
+		audit('created', 'user', created.id, { after: { username: created.username } });
+		return json(res, 201, toUser(created));
+	}
+	{
+		const mm = rp.match(/^\/users\/([^/]+)$/);
+		if (mm) {
+			const uname = decodeURIComponent(mm[1]);
+			const idx = usersList.findIndex((u) => u.username === uname);
+			if (idx < 0) return err(res, 404, 'not_found', 'user not found');
+			const u = usersList[idx];
+			if (m === 'GET') return json(res, 200, toUser(u));
+			if (m === 'PUT') {
+				const b = stripUndef(await body(req));
+				if (b.password !== undefined && b.password !== '') u.password = b.password;
+				if (b.display_name !== undefined) u.display_name = b.display_name;
+				if (b.disabled !== undefined) u.disabled = Boolean(b.disabled);
+				if (b.privileges !== undefined) u.privileges = b.privileges;
+				u.updated_at = iso(Math.floor(Date.now() / 1000));
+				audit('updated', 'user', u.id, { after: { username: u.username } });
+				return json(res, 200, toUser(u));
+			}
+			if (m === 'DELETE') {
+				usersList.splice(idx, 1);
+				audit('deleted', 'user', u.id, { after: { username: u.username } });
+				return json(res, 204, '');
+			}
+		}
+	}
+
+	// tokens (service token management; session tokens are created by /login)
+	if (rp === '/tokens' && m === 'GET') {
+		const kind = q.kind === 'session' ? 'session' : 'service';
+		return json(res, 200, tokens.filter((t) => t.kind === kind).map(tokenView));
+	}
+	if (rp === '/tokens' && m === 'POST') {
+		const b = stripUndef(await body(req));
+		if (!b.name) return err(res, 400, 'invalid_request', 'name is required');
+		if (b.expires_at && new Date(b.expires_at).getTime() <= Date.now()) {
+			return err(res, 400, 'invalid_request', 'expires_at must be in the future');
+		}
+		const t = Math.floor(Date.now() / 1000);
+		const value = issueTokenValue('mock-service');
+		const created = {
+			id: nextTokenId++,
+			kind: 'service',
+			name: b.name,
+			actor: b.actor ?? 'admin',
+			allow_actor_override: Boolean(b.allow_actor_override),
+			owner_username: null,
+			privileges: typeof b.privileges === 'string' ? b.privileges : '',
+			created_at: iso(t),
+			expires_at: b.expires_at ?? null,
+			revoked_at: null,
+			value
+		};
+		tokens.push(created);
+		audit('created', 'token', created.id, { after: { kind: 'service', name: created.name } });
+		return json(res, 201, {
+			access_token: value,
+			token_type: 'Bearer',
+			id: created.id,
+			name: created.name,
+			actor: created.actor,
+			allow_actor_override: created.allow_actor_override,
+			privileges: created.privileges,
+			created_at: created.created_at,
+			expires_at: created.expires_at
+		});
+	}
+	{
+		const mm = rp.match(/^\/tokens\/(\d+)$/);
+		if (mm) {
+			const tok = tokens.find((t) => String(t.id) === mm[1]);
+			if (!tok) return err(res, 404, 'not_found', 'token not found');
+			if (m === 'GET') return json(res, 200, tokenView(tok));
+			if (m === 'DELETE') {
+				tok.revoked_at = iso(Math.floor(Date.now() / 1000));
+				audit('deleted', 'token', tok.id, { after: { kind: tok.kind, name: tok.name } });
+				return json(res, 204, '');
+			}
+		}
+	}
 
 	// entity configuration
 	if (rp === '/entity-configuration' && m === 'GET') return json(res, 200, publishedEC);

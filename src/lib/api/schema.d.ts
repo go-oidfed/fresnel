@@ -79,14 +79,476 @@ export interface paths {
          *       entity checker. Reported only when the implementation provides eligibility
          *       checking at all; when absent, clients MUST NOT use `eligibility_config` and the
          *       field is not supported.
-         *     - `users`: the user management API (separate users spec); only when user management
-         *       is mounted, and when users are stored, admin requests require HTTP basic
-         *       authentication.
+         *     - `users`: `/api/admin/v2/users`, `/api/admin/v2/users/{username}`:
+         *       user CRUD and password management. Only when user management is
+         *       enabled.
+         *     - `auth:basic`: HTTP basic authentication for admin API requests, used
+         *       when users are stored.
+         *     - `auth:session_tokens`: `POST /api/admin/v2/login`,
+         *       `POST /api/admin/v2/logout`. Session tokens have the lifetime
+         *       `api.admin.session_ttl`.
+         *     - `auth:service_tokens`: `/api/admin/v2/tokens` service token
+         *       management (create, list, get, revoke). Service tokens may be
+         *       unlimited or expire at a set time.
+         *     - `auth:actor_overwrite`: a service token with
+         *       `allow_actor_override` may set the `X-Actor` request header to act
+         *       on behalf of a different actor; the override is recorded unvalidated
+         *       in the audit log.
+         *     - `auth:privileges`: per-feature access privileges. Each gated route
+         *       group reports the caller's highest grant (ro|rw) in the `privileges`
+         *       object of `GET /info`, applied per request: GET/HEAD need `ro`,
+         *       mutating methods need `rw`. `kms` implies `keys`; `enroll_check`
+         *       implies `subordinates`. A principal with no explicit grants is a
+         *       legacy full admin.
          */
         get: operations["getInfo"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log in with a password and get a session token
+         * @description Authenticate with HTTP Basic (an admin user's password) and receive a session bearer token for later requests. Session tokens expire after `api.admin.session_ttl` and are revoked by POST /logout.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Successfully authenticated. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description The session token, shown only here. */
+                            access_token?: string;
+                            /** @enum {string} */
+                            token_type?: "Bearer";
+                            /** @description Session lifetime in seconds. */
+                            expires_in?: number;
+                            actor?: string;
+                        };
+                    };
+                };
+                401: components["responses"]["ServerError"];
+                /** @description Too many failed login attempts; retry after Retry-After. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke the presented session token
+         * @description Revokes the session token sent as a bearer token.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revoked. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["ServerError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/users/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List users
+         * @description Lists all admin users.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"][];
+                    };
+                };
+                401: components["responses"]["UnauthorizedError"];
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        /** Create user */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateUserRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                400: components["responses"]["BadRequestError"];
+                401: components["responses"]["UnauthorizedError"];
+                409: components["responses"]["ConflictError"];
+                500: components["responses"]["ServerError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/users/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get user by username */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                401: components["responses"]["UnauthorizedError"];
+                404: components["responses"]["NotFoundError"];
+                500: components["responses"]["ServerError"];
+            };
+        };
+        /** Update user by username */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateUserRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                400: components["responses"]["BadRequestError"];
+                401: components["responses"]["UnauthorizedError"];
+                404: components["responses"]["NotFoundError"];
+                500: components["responses"]["ServerError"];
+            };
+        };
+        post?: never;
+        /** Delete user by username */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    username: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["UnauthorizedError"];
+                404: components["responses"]["NotFoundError"];
+                500: components["responses"]["ServerError"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/tokens/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tokens
+         * @description Lists tokens (never the raw values). Defaults to service tokens.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Filter by kind: service (default) or session. */
+                    kind?: "service" | "session";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: number;
+                            /** @enum {string} */
+                            kind?: "service" | "session";
+                            name?: string;
+                            actor?: string;
+                            allow_actor_override?: boolean;
+                            owner_username?: string;
+                            privileges?: string;
+                            /** Format: date-time */
+                            created_at?: string;
+                            /** Format: date-time */
+                            expires_at?: string;
+                            /** Format: date-time */
+                            revoked_at?: string;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a service token
+         * @description Creates a service token for automation. The raw token value is returned only here. `expires_at` may be omitted for an unlimited token.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Credential label (also the audit principal). */
+                        name?: string;
+                        /** @description Attribution name; defaults to the creator. */
+                        actor?: string;
+                        /** @description Honour X-Actor to replace the actor per request. */
+                        allow_actor_override?: boolean;
+                        /** @description Serialized privilege list "name[:ro|rw],..."; empty means full admin (legacy). Requires the tokens:rw privilege. */
+                        privileges?: string;
+                        /**
+                         * Format: date-time
+                         * @description Optional expiry (RFC3339); omitted = unlimited.
+                         */
+                        expires_at?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            access_token?: string;
+                            token_type?: string;
+                            id?: number;
+                            name?: string;
+                            actor?: string;
+                            allow_actor_override?: boolean;
+                            privileges?: string;
+                            /** Format: date-time */
+                            created_at?: string;
+                            /** Format: date-time */
+                            expires_at?: string;
+                        };
+                    };
+                };
+                400: components["responses"]["BadRequestError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one token */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Token id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id?: number;
+                            /** @enum {string} */
+                            kind?: "service" | "session";
+                            name?: string;
+                            actor?: string;
+                            allow_actor_override?: boolean;
+                            owner_username?: string;
+                            privileges?: string;
+                            /** Format: date-time */
+                            created_at?: string;
+                            /** Format: date-time */
+                            expires_at?: string;
+                            /** Format: date-time */
+                            revoked_at?: string;
+                        };
+                    };
+                };
+                404: components["responses"]["BadRequestError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Revoke a token */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Token id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revoked. */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["BadRequestError"];
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -1670,7 +2132,7 @@ export interface components {
          * @description An API feature an instance may support; see the `GET /info` endpoint description for the routes each feature covers and for the meanings of the state values a `features` map entry can report.
          * @enum {string}
          */
-        Feature: "conditional_status" | "audit_log" | "authority_hints" | "entity_configuration" | "published_trust_marks" | "keys" | "kms" | "kms_rotation" | "federation_endpoints" | "subordinates" | "subordinate_config" | "subordinate_status" | "subordinate_jwks" | "subordinate_metadata" | "subordinate_metadata_entity_type" | "subordinate_metadata_policy" | "subordinate_metadata_policy_entity_type" | "subordinate_constraints" | "subordinate_statement" | "general_metadata_policy" | "general_metadata_policy_entity_type" | "general_constraints" | "metadata_policy_crit" | "enroll_check" | "trust_anchors" | "trust_mark_types" | "trust_mark_issuers" | "trust_mark_owners" | "trust_mark_issuance" | "trust_mark_subjects" | "trust_mark_instances" | "eligibility_check" | "users";
+        Feature: "conditional_status" | "audit_log" | "authority_hints" | "entity_configuration" | "published_trust_marks" | "keys" | "kms" | "kms_rotation" | "federation_endpoints" | "subordinates" | "subordinate_config" | "subordinate_status" | "subordinate_jwks" | "subordinate_metadata" | "subordinate_metadata_entity_type" | "subordinate_metadata_policy" | "subordinate_metadata_policy_entity_type" | "subordinate_constraints" | "subordinate_statement" | "general_metadata_policy" | "general_metadata_policy_entity_type" | "general_constraints" | "metadata_policy_crit" | "enroll_check" | "trust_anchors" | "trust_mark_types" | "trust_mark_issuers" | "trust_mark_owners" | "trust_mark_issuance" | "trust_mark_subjects" | "trust_mark_instances" | "eligibility_check" | "users" | "auth:basic" | "auth:session_tokens" | "auth:service_tokens" | "auth:actor_overwrite" | "auth:privileges";
         Info: {
             /**
              * @description Version of the implementing product (e.g. the LightHouse software version).
@@ -1685,6 +2147,10 @@ export interface components {
             /** @description State of every API feature at the time of the request, keyed by the values of `Feature`; see `FeatureState` for the possible states. A client MUST treat a feature absent from this map as unsupported (an instance built against an older contract revision cannot know newer features). */
             features: {
                 [key: string]: components["schemas"]["FeatureState"];
+            };
+            /** @description The caller's effective access per gated route group (the highest mode, ro|rw, granted directly or through the implication table). Absent for anonymous requests. A legacy full admin (no explicit grants) reports rw for every group. */
+            privileges?: {
+                [key: string]: "ro" | "rw";
             };
         };
         InternalID: string | number;
@@ -2488,10 +2954,10 @@ export interface components {
             /** @description Actor who performed the change. For system events this is the relevant entity id. */
             actor?: string | null;
             /**
-             * @description How the request was authenticated (basic auth, no auth configured, or an internal/system action).
+             * @description How the request was authenticated (basic auth, session token, service token, no auth configured, or an internal/system action).
              * @enum {string}
              */
-            auth_method: "basic" | "none" | "system";
+            auth_method: "basic" | "session" | "service" | "none" | "system";
             /** @description Optional message from the X-Audit-Message request header (at most 1000 characters). */
             message?: string | null;
             /**
@@ -3143,6 +3609,30 @@ export interface components {
             /** @description General metadata policies; null clears them. */
             metadata_policy?: components["schemas"]["MetadataPolicy"] | null;
         };
+        User: {
+            id?: number;
+            username?: string;
+            display_name?: string;
+            disabled?: boolean;
+            /** @description The user's serialized privilege list "name[:ro|rw],...". Empty means full admin (legacy). */
+            privileges?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        CreateUserRequest: {
+            username: string;
+            password: string;
+            display_name?: string;
+        };
+        UpdateUserRequest: {
+            display_name?: string;
+            password?: string;
+            disabled?: boolean;
+            /** @description New serialized privilege list "name[:ro|rw],..."; empty clears the grants (back to full admin). Omit to leave unchanged. Requires the users:rw privilege. */
+            privileges?: string;
+        };
     };
     responses: {
         /** @description Invalid request parameters */
@@ -3275,7 +3765,7 @@ export interface operations {
                 /** @description Filter by actor. */
                 actor?: string;
                 /** @description Filter by authentication method. */
-                auth_method?: "basic" | "none" | "system";
+                auth_method?: "basic" | "session" | "service" | "none" | "system";
                 /** @description Filter by outcome. */
                 outcome?: "success" | "error";
                 /** @description Maximum number of entries to return (default 50). */

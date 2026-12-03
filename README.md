@@ -16,15 +16,27 @@ job too.
 ## Features
 
 - **Capability-driven**: reads `GET /api/admin/v2/info` once per session. `/info` reports a
-  3-state map for each of the 33 features — `supported` (implemented + functional here),
+  3-state map for each reported feature — `supported` (implemented + functional here),
   `disabled` (implemented by the software, not enabled on this instance), `unsupported`
   (not in this software version). Supported surfaces render fully; disabled ones stay
   greyed out in the sidebar (with a "not enabled" tag) and are fully listed on the
   Instance page; unsupported features are hidden entirely.
-- **Auth**: login uses a single, config-fixed method (HTTP Basic or token header; see
-  `static/config.yaml`). Credentials are validated via `GET /info` (200 = accepted, 401 =
-  retry) and persisted to `sessionStorage`. Instances that answer `/info` without auth are
-  reported honestly.
+- **Auth**: with an instance that reports `auth:session_tokens`, username + password login
+  calls `POST /login` and stores the returned session bearer token (attached as
+  `Authorization: Bearer …`); sign-out revokes it via `POST /logout`. Older instances fall
+  back to the legacy flow (validate against `GET /info`, attach Basic on every request); a
+  pasted service token is sent per the configured `auth.tokenHeader`/`tokenPrefix`. The
+  method is config-fixed (`static/config.yaml`) and credentials persist to
+  `sessionStorage` for the tab only.
+- **User management** (`/users`): list, create, update and delete admin users, set
+  `display_name`, disable, and assign privileges (`name[:ro|rw],…`; empty = full admin).
+  Shown when `/info` reports `users`.
+- **Service tokens** (`/tokens`): create (name, actor, `X-Actor` override, privileges,
+  optional RFC 3339 expiry — the raw token is displayed once), list service/session
+  tokens, revoke. Shown when `/info` reports `auth:service_tokens`.
+- **Privileges**: the Instance page shows the caller's effective per-group grants
+  (`ro`/`rw`) from `/info`; mutating actions on the Users/Tokens pages are gated on
+  `rw` for that group.
 - Every spec route is covered, incl. PUT/PATCH merge semantics (RFC 7386), conditional
   status (compare-and-swap, 409 → "status changed under you" + reload), enroll-check 503
   handling, and `X-Audit-Message` on destructive actions.
@@ -49,23 +61,27 @@ mismatch, audit-log filters + pagination, enroll-check 503, CRUD on every entity
 lets you shape the reported capabilities:
 
 ```bash
-node scripts/mock-server.mjs                                        # all 33 features supported, port 8765
+node scripts/mock-server.mjs                                        # all features supported, port 8765
 PORT=8766 node scripts/mock-server.mjs
 PORT=8766 MOCK_FEATURES=keys,kms,trust_anchors node scripts/mock-server.mjs  # only these supported; the rest unsupported
 PORT=8766 MOCK_DISABLED_FEATURES=audit_log node scripts/mock-server.mjs      # implemented but not enabled here
-PORT=8766 MOCK_AUTH=1 node scripts/mock-server.mjs                  # challenges auth elsewhere
+PORT=8766 MOCK_AUTH=1 node scripts/mock-server.mjs                  # user management + token auth (login/logout, users, tokens)
 PORT=8766 MOCK_ENROLL_BUSY=1 node scripts/mock-server.mjs           # simulate enroll check 503
 ```
 
-`/info` is always public (capability discovery); every other route requires
-`admin:admin` (Basic) or a `Bearer secret` token when `MOCK_AUTH=1`. The UI detects the
-public `/info` and validates login via an authenticated probe instead.
+`/info` is always public (capability discovery). With `MOCK_AUTH=1` the API mounts user
+management and token auth: log in with `admin` / `admin`, issue session tokens via
+`POST /login`, manage users under `/users` and service tokens under `/tokens`. User
+password changes take effect on the next login. Without `MOCK_AUTH` every route is open
+and the UI falls back to the legacy /info-probe login; `Bearer secret` still works as a
+token.
 
 > Pick a browser-allowed port: 6000 and 6665–6669 are Chrome/Firefox restricted ports —
 > `fetch` to them fails with `ERR_UNSAFE_PORT` / "NetworkError" while curl works fine.
 
 Then set `admin.apiBase` in `static/config.yaml` to `http://localhost:<port>/api/admin/v2`,
-run `npm run dev`, and sign in (any user/password, or `admin`/`admin` with `MOCK_AUTH=1`).
+run `npm run dev`, and sign in (with `MOCK_AUTH=1`: `admin` / `admin`; otherwise any
+username/password).
 
 ## Configuration (`static/config.yaml`)
 
@@ -77,7 +93,7 @@ that doesn't fit a flat env string belongs here. A missing file just means defau
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `admin.apiBase` | `http://localhost:8765/api/admin/v2` | API base URL (fixed — not user-editable on the login screen) |
-| `auth.method` | `basic` | Auth method the login screen uses: `basic` (username + password) or `token` (token header) |
+| `auth.method` | `basic` | Auth method the login screen uses: `basic` (username + password; uses `POST /login` session tokens when the instance supports them, else legacy Basic) or `token` (paste a service token) |
 | `auth.tokenHeader` | `Authorization` | Token auth header name |
 | `auth.tokenPrefix` | `Bearer` | Prefix prepended to the token on `Authorization`; empty = raw token |
 | `theme.accent` | `#F59E0B` | Accent color (any CSS color); drives links, active nav, primary buttons, highlights |

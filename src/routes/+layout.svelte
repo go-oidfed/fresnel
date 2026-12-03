@@ -38,8 +38,8 @@
 		}
 	});
 
-	function doLogout(): void {
-		logout();
+	async function doLogout(): Promise<void> {
+		await logout();
 		resetInfo();
 		goto('/login');
 	}
@@ -97,7 +97,7 @@
 			</nav>
 			<div class="foot">
 				<div class="who mono">
-					<span class="muted">{auth.value?.mode === 'basic' ? auth.value.user : 'token'}</span>
+					<span class="muted">{auth.value?.mode === 'basic' || auth.value?.mode === 'session' ? auth.value.user : 'token'}</span>
 					<button class="btn btn-ghost btn-sm" onclick={doLogout}>Sign out</button>
 				</div>
 			</div>

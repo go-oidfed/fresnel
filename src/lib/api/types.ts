@@ -42,6 +42,12 @@ export type SubordinateConfig = S['SubordinateConfig'];
 export type MetadataPolicyOperatorName = S['MetadataPolicyOperatorName'];
 export type EntityTypedMetadataPolicy = S['EntityTypedMetadataPolicy'];
 export type EntityCheckerConfig = S['EntityCheckerConfig'];
+export type User = S['User'];
+export type CreateUserRequest = S['CreateUserRequest'];
+export type UpdateUserRequest = S['UpdateUserRequest'];
+
+/** The caller's effective access per privilege route-group (ro | rw). */
+export type Privileges = Record<string, 'ro' | 'rw'>;
 
 export const ENDPOINT_TYPES = [
 	'fetch',
@@ -117,4 +123,42 @@ export interface FederationEndpoint {
 export interface TrustMarkInstancesPage {
 	instances: TrustMarkInstance[];
 	pagination: Pagination;
+}
+
+/** A managed admin token (the token endpoints are inline in the spec). */
+export interface AdminToken {
+	id: number;
+	kind: 'service' | 'session';
+	name: string;
+	actor: string;
+	allow_actor_override: boolean;
+	owner_username: string;
+	privileges: string;
+	created_at: string;
+	expires_at: string | null;
+	revoked_at: string | null;
+}
+
+/** Body of POST /tokens (create a service token). */
+export interface CreateTokenRequest {
+	name: string;
+	actor?: string;
+	allow_actor_override?: boolean;
+	/** Serialized privilege list "name[:ro|rw],..."; empty = full admin. */
+	privileges?: string;
+	/** RFC3339 expiry; omitted = unlimited. */
+	expires_at?: string;
+}
+
+/** Response of POST /tokens; the raw token value is shown only here. */
+export interface CreateTokenResult {
+	access_token: string;
+	token_type: string;
+	id: number;
+	name: string;
+	actor: string;
+	allow_actor_override: boolean;
+	privileges: string;
+	created_at: string;
+	expires_at: string | null;
 }

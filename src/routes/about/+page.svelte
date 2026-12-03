@@ -29,9 +29,19 @@
 				<dt>API version</dt>
 				<dd class="kv-value">{info.info.api_version}</dd>
 				<dt>Connected as</dt>
-				<dd class="kv-value">{auth.value?.mode === 'basic' ? `${auth.value.user} (basic)` : `token (${auth.value?.user ?? ''})`}</dd>
+				<dd class="kv-value">{auth.value?.mode === 'basic' ? `${auth.value.user} (basic)` : auth.value?.mode === 'session' ? `${auth.value.user} (session token)` : `token (${auth.value?.user ?? ''})`}</dd>
 				<dt>Base URL</dt>
 				<dd class="kv-value">{config().value.admin.apiBase}</dd>
+				<dt>Privileges</dt>
+				<dd class="kv-value">
+					{#if info.info.privileges}
+						{#each Object.entries(info.info.privileges) as [group, mode]}
+							<span class="priv chip"><span class="mono">{group}</span> <span class="priv-mode">{mode}</span></span>
+						{/each}
+					{:else}
+						<span class="muted">not reported — treated as full admin</span>
+					{/if}
+				</dd>
 			</dl>
 		</div>
 
@@ -110,5 +120,20 @@
 
 	.badge-neutral {
 		opacity: 0.6;
+	}
+
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		padding: 1px 8px;
+		font-size: 11.5px;
+		margin: 1px 4px 1px 0;
+	}
+	.chip .priv-mode {
+		color: var(--accent);
+		font-weight: 650;
 	}
 </style>

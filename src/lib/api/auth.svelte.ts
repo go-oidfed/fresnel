@@ -1,8 +1,13 @@
-// Session auth state: HTTP Basic or token header, persisted to sessionStorage.
-// The login screen validates credentials by calling GET /info with the header
-// attached (the only public-ish probe the API offers); 200 = accepted, 401 =
-// retry. Instances whose /info does not require auth accept anything here —
-// the login screen reports that explicitly.
+// Session auth state: HTTP Basic, a pasted (service) token, or a session token
+// obtained from POST /login. Persisted to sessionStorage.
+//
+// With an instance that reports `auth:session_tokens`, username+password login
+// calls POST /login and stores the returned session bearer token; further
+// requests carry `Authorization: Bearer <token>`. Logout revokes it via
+// POST /logout. Older instances without the endpoint fall back to the legacy
+// flow (validate against GET /info, then attach Basic on every request).
+// `token` mode takes a pasted service token and sends it per the configured
+// auth header.
 //
 // State lives in a non-exported $state object (exported state may not be
 // reassigned); components read it through useAuth(), which returns the
@@ -14,10 +19,12 @@ import type { Info } from './types';
 export type AuthMode = 'basic' | 'token';
 
 export interface AuthState {
-	mode: AuthMode;
-	user: string; // basic: username; token: free label for display
-	credential: string; // basic: password; token: the token
+	mode: 'session' | 'basic' | 'token';
+	user: string; // session/basic: username; token: free label for display
+	credential: string; // session: the access token; basic: password; token: the token
 	baseUrl: string;
+	/** Session-token expiry (epoch ms); undefined for basic/token auth. */
+	expiresAt?: number;
 }
 
 const STORAGE_KEY = 'fed-admin-auth';
@@ -27,7 +34,9 @@ function load(): AuthState | null {
 		const raw = sessionStorage.getItem(STORAGE_KEY);
 		if (!raw) return null;
 		const v = JSON.parse(raw) as AuthState;
-		if (typeof v?.mode === 'string' && typeof v?.credential === 'string') return v;
+		if (typeof v?.credential === 'string' && (v.mode === 'session' || v.mode === 'basic' || v.mode === 'token')) {
+			return v;
+		}
 		return null;
 	} catch {
 		return null;
@@ -58,15 +67,16 @@ export function isAuthenticated(): boolean {
 export function authHeaders(): Record<string, string> {
 	const a = _auth.value;
 	if (!a) return {};
-	if (a.mode === 'basic') {
-		return { Authorization: 'Basic ' + btoa(`${a.user}:${a.credential}`) };
+	if (a.mode === 'session') return { Authorization: 'Bearer ' + a.credential };
+	if (a.mode === 'token') {
+		const { tokenHeader, tokenPrefix } = config().value.auth;
+		if (tokenHeader.toLowerCase() === 'authorization') {
+			const prefix = tokenPrefix ? `${tokenPrefix} ` : '';
+			return { Authorization: prefix + a.credential };
+		}
+		return { [tokenHeader]: a.credential };
 	}
-	const { tokenHeader, tokenPrefix } = config().value.auth;
-	if (tokenHeader.toLowerCase() === 'authorization') {
-		const prefix = tokenPrefix ? `${tokenPrefix} ` : '';
-		return { Authorization: prefix + a.credential };
-	}
-	return { [tokenHeader]: a.credential };
+	return { Authorization: 'Basic ' + btoa(`${a.user}:${a.credential}`) };
 }
 
 /** Explicit header for probing before the session exists (login screen). */
@@ -86,16 +96,16 @@ export interface LoginResult {
 	error?: string; // ApiError description when validation failed
 	challenged?: boolean; // false when the instance's /info answers 200 even without auth
 	verified?: boolean; // with a public /info: whether an authed probe confirmed the credentials
+	session?: boolean; // true when login used the POST /login session-token flow
 }
 
 type ProbeResult = 'verified' | 'invalid' | 'unknown';
 
 /**
- * Validates credentials against a base URL. With a protected /info the /info
- * 200 already proves them; with a public /info (capability discovery should be
- * unauthenticated) it probes an authenticated endpoint instead, so wrong
- * credentials still get rejected at login. Never throws: failures come back as
- * {ok:false, error}.
+ * Login entry point. `mode` comes from config: 'basic' (username + password)
+ * first tries POST /login for a session token and falls back to legacy Basic
+ * probing when the instance has no session-token endpoint; 'token' attaches a
+ * pasted (service) token. Never throws: failures come back as {ok:false}.
  */
 export async function login(
 	baseUrl: string,
@@ -107,6 +117,67 @@ export async function login(
 	if (!credential) return { ok: false, error: 'credential is empty', challenged: true };
 	if (mode === 'basic' && !user) return { ok: false, error: 'username is empty', challenged: true };
 
+	if (mode === 'basic') {
+		const session = await trySessionLogin(base, user, credential);
+		if (session.available) {
+			if (session.error) return { ok: false, error: session.error, challenged: true };
+			_auth.value = {
+				mode: 'session',
+				user,
+				credential: session.accessToken as string,
+				baseUrl: base,
+				expiresAt: Date.now() + (session.expiresIn ?? 0) * 1000
+			};
+			persist();
+			return { ok: true, challenged: true, verified: true, session: true };
+		}
+		// No /login endpoint on this instance: legacy Basic on every request.
+		return legacyLogin(base, 'basic', user, credential);
+	}
+	return legacyLogin(base, 'token', user, credential);
+}
+
+/**
+ * POST /login with Basic credentials. Returns {available:false} when the
+ * instance has no session-token endpoint (404/405), an error for 401/429
+ * and malformed responses, or the session token data on success.
+ */
+async function trySessionLogin(
+	base: string,
+	username: string,
+	password: string
+): Promise<{ available: boolean; accessToken?: string; expiresIn?: number; error?: string }> {
+	try {
+		const res = await fetch(`${base}/login`, {
+			method: 'POST',
+			headers: { Authorization: 'Basic ' + btoa(`${username}:${password}`) }
+		});
+		if (res.status === 404 || res.status === 405) return { available: false };
+		const err = await toApiError(res);
+		if (err) {
+			if (err.status === 401) return { available: true, error: 'authentication failed (401)' };
+			if (err.status === 429) {
+				return { available: true, error: 'too many failed login attempts — wait and retry' };
+			}
+			return { available: true, error: err.description || err.code || `HTTP ${err.status}` };
+		}
+		const body = (await res.json()) as { access_token?: unknown; expires_in?: unknown };
+		if (typeof body.access_token !== 'string' || !body.access_token) {
+			return { available: true, error: 'login response is missing access_token' };
+		}
+		const expiresIn = typeof body.expires_in === 'number' ? body.expires_in : undefined;
+		return { available: true, accessToken: body.access_token, expiresIn };
+	} catch (e) {
+		return { available: true, error: e instanceof Error ? e.message : String(e) };
+	}
+}
+
+/**
+ * Legacy login: validate credentials against /info (the only public-ish probe
+ * the old contract offers) and store them for per-request attachment.
+ */
+async function legacyLogin(baseUrl: string, mode: AuthMode, user: string, credential: string): Promise<LoginResult> {
+	const base = baseUrl.replace(/\/+$/, '');
 	const url = `${base}/info`;
 	const headers = probeHeaders(mode, user, credential);
 	try {
@@ -181,7 +252,23 @@ export async function checkSession(): Promise<{ ok: boolean; info?: Info; error?
 	}
 }
 
-export function logout(): void {
+/**
+ * Sign out: revokes a session token via POST /logout (best effort), then
+ * clears the local session.
+ */
+export async function logout(): Promise<void> {
+	const a = _auth.value;
+	if (a?.mode === 'session') {
+		try {
+			await fetch(`${config().value.admin.apiBase}/logout`, {
+				method: 'POST',
+				headers: { Authorization: 'Bearer ' + a.credential },
+				signal: AbortSignal.timeout(5000)
+			});
+		} catch {
+			// revocation failed; the local session is cleared regardless
+		}
+	}
 	_auth.value = null;
 	persist();
 }

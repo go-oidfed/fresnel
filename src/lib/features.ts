@@ -1,10 +1,10 @@
-// The 33-feature -> UI-surface map. Single point defining conditional UI:
-// nav entries, subordinate-detail tabs and per-page controls are all keyed
-// off the Feature enum values reported by GET /info. Unsupported features
-// are hidden entirely (no nav entry, no route content).
+// The Feature -> UI-surface map. Single point defining conditional UI: nav
+// entries, subordinate-detail tabs and per-page controls are all keyed off the
+// Feature enum values reported by GET /info. Unsupported features are hidden
+// entirely (no nav entry, no route content).
 import type { Feature } from './api/types';
 
-/** Human label for every feature the API can report (all 33, spec order). */
+/** Human label for every feature the API can report (spec order). */
 export const FEATURE_LABELS: Record<Feature, string> = {
 	conditional_status: 'Conditional status (compare-and-swap)',
 	audit_log: 'Audit log',
@@ -38,7 +38,12 @@ export const FEATURE_LABELS: Record<Feature, string> = {
 	trust_mark_subjects: 'Trust mark subjects',
 	trust_mark_instances: 'Trust mark instances',
 	eligibility_check: 'Eligibility checking',
-	users: 'User management (separate API)'
+	users: 'User management',
+	'auth:basic': 'Auth — HTTP Basic',
+	'auth:session_tokens': 'Auth — session tokens',
+	'auth:service_tokens': 'Auth — service tokens',
+	'auth:actor_overwrite': 'Auth — actor override (X-Actor)',
+	'auth:privileges': 'Auth — per-feature privileges'
 };
 
 export interface NavEntry {
@@ -95,6 +100,13 @@ export const NAV: NavGroup[] = [
 			{ href: '/trust-marks/owners', label: 'Trust Marks · Owners', feature: 'trust_mark_owners' },
 			{ href: '/trust-marks/issuance-spec', label: 'Trust Marks · Issuance', feature: 'trust_mark_issuance' },
 			{ href: '/trust-marks/instances', label: 'Trust Marks · Instances', feature: 'trust_mark_instances' }
+		]
+	},
+	{
+		title: 'Admin',
+		items: [
+			{ href: '/users', label: 'Users', feature: 'users' },
+			{ href: '/tokens', label: 'Tokens', feature: 'auth:service_tokens' }
 		]
 	}
 ];

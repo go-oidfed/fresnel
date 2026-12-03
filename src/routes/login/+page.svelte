@@ -39,6 +39,8 @@
 				} else {
 					notice = 'This instance serves /info without auth; credentials verified via an authenticated endpoint.';
 				}
+			} else if (r.session) {
+				notice = 'Signed in with a session token — it expires automatically and is revoked on sign out.';
 			}
 			await loadInfo(true).catch(() => {});
 			goto('/');
@@ -88,7 +90,7 @@
 	</form>
 
 	<div class="muted tip">
-		Credentials are validated against <code>GET /info</code> and stored in session storage for this tab only. API endpoint and auth method are fixed by <code>static/config.yaml</code>.
+		Credentials are validated against the admin API ({#if mode === 'basic'}<code>POST /login</code> when the instance supports session tokens{:else}an authenticated /info probe{/if}) and stored in session storage for this tab only. API endpoint and auth method are fixed by <code>static/config.yaml</code>.
 	</div>
 </div>
 
