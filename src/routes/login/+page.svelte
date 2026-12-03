@@ -2,12 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { login } from '$lib/api/auth.svelte';
 	import { loadInfo } from '$lib/api/info.svelte';
-	import { ADMIN_API_BASE } from '$lib/config';
+	import { config } from '$lib/config.svelte';
 	import type { LoginResult } from '$lib/api/auth.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 
-	let baseUrl = $state(ADMIN_API_BASE);
+	let baseUrl = $state(config().value.admin.apiBase);
 	let mode = $state<'basic' | 'token'>('basic');
 	let user = $state('');
 	let credential = $state('');
@@ -81,7 +81,7 @@
 			</label>
 			<label>
 				<input class="checkbox" type="radio" name="mode" value="token" bind:group={mode} />
-				Token — sent via header (<span class="mono">Authorization: Bearer …</span> by default, configurable via <code>VITE_AUTH_TOKEN_HEADER</code>)
+				Token — sent via header (<span class="mono">Authorization: Bearer …</span> by default, configurable via the <code>auth.tokenHeader</code> config value)
 			</label>
 		</fieldset>
 

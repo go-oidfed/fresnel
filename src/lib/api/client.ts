@@ -1,5 +1,5 @@
 // Transport layer: apiFetch builds URLs, attaches auth, parses errors.
-import { ADMIN_API_BASE } from '$lib/config';
+import { config } from '$lib/config.svelte';
 import { ApiError, fireUnauthorized, toApiError } from './errors';
 import type { ErrorResponse } from './types';
 import { authHeaders, useAuth } from './auth.svelte';
@@ -21,7 +21,7 @@ export interface FetchOptions {
 }
 
 function buildUrl(path: string, query?: Query): string {
-	const url = (useAuth().value?.baseUrl ?? ADMIN_API_BASE) + path;
+	const url = (useAuth().value?.baseUrl ?? config().value.admin.apiBase) + path;
 	if (!query) return url;
 	const params = new URLSearchParams();
 	for (const [k, v] of Object.entries(query)) {

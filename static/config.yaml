@@ -1,0 +1,11 @@
+# Fresnel runtime configuration. Deep-merged over built-in defaults, so a
+# partial file is fine and a missing file just means defaults. Structured,
+# nested options go here — anything that doesn't fit a flat env string.
+admin:
+  apiBase: http://localhost:8765/api/admin/v2
+
+auth:
+  # Header used for token auth.
+  tokenHeader: Authorization
+  # Prefix on the auth header (empty = raw token).
+  tokenPrefix: Bearer

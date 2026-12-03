@@ -6,12 +6,17 @@
 	import { goto } from '$app/navigation';
 	import { useAuth, isAuthenticated, logout } from '$lib/api/auth.svelte';
 	import { useInfo, loadInfo, resetInfo, featureState } from '$lib/api/info.svelte';
+	import { config, loadConfig } from '$lib/config.svelte';
 	import { NAV } from '$lib/features';
 	import { setUnauthorizedHandler } from '$lib/api/errors';
 
 	const auth = useAuth();
 	const infoState = useInfo();
 	let showSidebar = $derived(isAuthenticated() && page.url.pathname !== '/login');
+
+	$effect(() => {
+		loadConfig();
+	});
 
 	$effect(() => {
 		setUnauthorizedHandler(() => {
@@ -40,7 +45,12 @@
 	}
 </script>
 
-{#if page.url.pathname === '/login'}
+{#if !config().ready}
+	<div class="gate">
+		<div class="spinner"></div>
+		<span class="muted">Loading configuration…</span>
+	</div>
+{:else if page.url.pathname === '/login'}
 	<main class="bare">
 		{@render children()}
 	</main>

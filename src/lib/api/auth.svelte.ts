@@ -7,7 +7,7 @@
 // State lives in a non-exported $state object (exported state may not be
 // reassigned); components read it through useAuth(), which returns the
 // reactive object.
-import { AUTH_TOKEN_HEADER, AUTH_TOKEN_PREFIX } from '$lib/config';
+import { config } from '$lib/config.svelte';
 import { ApiError, toApiError } from './errors';
 import type { Info } from './types';
 
@@ -61,21 +61,23 @@ export function authHeaders(): Record<string, string> {
 	if (a.mode === 'basic') {
 		return { Authorization: 'Basic ' + btoa(`${a.user}:${a.credential}`) };
 	}
-	if (AUTH_TOKEN_HEADER.toLowerCase() === 'authorization') {
-		const prefix = AUTH_TOKEN_PREFIX ? `${AUTH_TOKEN_PREFIX} ` : '';
+	const { tokenHeader, tokenPrefix } = config().value.auth;
+	if (tokenHeader.toLowerCase() === 'authorization') {
+		const prefix = tokenPrefix ? `${tokenPrefix} ` : '';
 		return { Authorization: prefix + a.credential };
 	}
-	return { [AUTH_TOKEN_HEADER]: a.credential };
+	return { [tokenHeader]: a.credential };
 }
 
 /** Explicit header for probing before the session exists (login screen). */
 function probeHeaders(mode: AuthMode, user: string, credential: string): Record<string, string> {
 	if (mode === 'basic') return { Authorization: 'Basic ' + btoa(`${user}:${credential}`) };
-	if (AUTH_TOKEN_HEADER.toLowerCase() === 'authorization') {
-		const prefix = AUTH_TOKEN_PREFIX ? `${AUTH_TOKEN_PREFIX} ` : '';
+	const { tokenHeader, tokenPrefix } = config().value.auth;
+	if (tokenHeader.toLowerCase() === 'authorization') {
+		const prefix = tokenPrefix ? `${tokenPrefix} ` : '';
 		return { Authorization: prefix + credential };
 	}
-	return { [AUTH_TOKEN_HEADER]: credential };
+	return { [tokenHeader]: credential };
 }
 
 export interface LoginResult {

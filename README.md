@@ -66,13 +66,26 @@ public `/info` and validates login via an authenticated probe instead.
 Then `npm run dev` and log in with `http://localhost:<port>/api/admin/v2` (any
 user/password, or `admin`/`admin` with `MOCK_AUTH=1`).
 
-## Configuration (`.env`, see `.env.example`)
+## Configuration (`static/config.yaml`)
 
-| Var | Default | Meaning |
+Runtime configuration is read from a YAML file served from `static/` (so it can be edited
+on an existing deployment without rebuilding). Values are parsed and merged over built-in
+defaults, so the file may be partial; structured/nested options are supported — anything
+that doesn't fit a flat env string belongs here. A missing file just means defaults.
+
+| Key | Default | Meaning |
 | --- | --- | --- |
-| `VITE_ADMIN_API_BASE` | `http://localhost:8765/api/admin/v2` | Compile-time default base URL (login still lets you change it per session) |
-| `VITE_AUTH_TOKEN_HEADER` | `Authorization` | Token auth header name |
-| `VITE_AUTH_TOKEN_PREFIX` | `Bearer` | Prefix prepended to the token on `Authorization`; empty = raw token |
+| `admin.apiBase` | `http://localhost:8765/api/admin/v2` | Default base URL (login still lets you change it per session) |
+| `auth.tokenHeader` | `Authorization` | Token auth header name |
+| `auth.tokenPrefix` | `Bearer` | Prefix prepended to the token on `Authorization`; empty = raw token |
+
+```yaml
+admin:
+  apiBase: http://localhost:8765/api/admin/v2
+auth:
+  tokenHeader: Authorization  # header name for token auth
+  tokenPrefix: Bearer         # prefix on that header; empty = raw token
+```
 
 ## Types
 
