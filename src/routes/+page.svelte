@@ -2,13 +2,17 @@
 	const info = useInfo();
 	import { useInfo, featureState } from '$lib/api/info.svelte';
 	import { FEATURE_LABELS, NAV } from '$lib/features';
+	import type { Feature } from '$lib/api/types';
 	import { page } from '$app/state';
 
+	// Count within the UI's known feature set (FEATURE_LABELS), the same set the
+	// total below is drawn from — so the numbers always reconcile even when
+	// /info reports features this build doesn't know about.
 	let featCounts = $derived.by(() => {
-		const values = Object.values(info.info?.features ?? {});
+		const features = Object.keys(FEATURE_LABELS) as Feature[];
 		return {
-			supported: values.filter((v) => v === 'supported').length,
-			disabled: values.filter((v) => v === 'disabled').length
+			supported: features.filter((f) => featureState(f) === 'supported').length,
+			disabled: features.filter((f) => featureState(f) === 'disabled').length
 		};
 	});
 </script>

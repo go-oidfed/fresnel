@@ -10,7 +10,7 @@
 	import { ApiError } from '$lib/api/errors';
 	import type { EligibilityConfig } from '$lib/api/types';
 
-	export type FieldType = 'text' | 'number' | 'boolean' | 'select' | 'textarea' | 'array' | 'json' | 'eligibility';
+	export type FieldType = 'text' | 'number' | 'boolean' | 'select' | 'textarea' | 'array' | 'json' | 'eligibility' | 'datetime';
 
 	export interface FieldConfig {
 		name: string;
@@ -63,6 +63,8 @@
 				d[f.name + '__array'] = toArrayText(v, f.itemType);
 			} else if (f.type === 'eligibility') {
 				d[f.name] = v === undefined ? null : v;
+			} else if (f.type === 'datetime') {
+				d[f.name] = toLocalInput(v);
 			} else {
 				d[f.name] = v === undefined ? '' : v;
 			}
@@ -79,6 +81,24 @@
 	function arrayToValue(text: string, itemType?: 'text' | 'number'): (string | number)[] {
 		const parts = text.split(',').map((s) => s.trim()).filter(Boolean);
 		return itemType === 'number' ? parts.map((p) => Number(p)) : parts;
+	}
+
+	const pad = (n: number) => String(n).padStart(2, '0');
+
+	/** RFC 3339 → datetime-local input value (local time, no seconds/offset), or ''. */
+	function toLocalInput(iso: unknown): string {
+		if (typeof iso !== 'string' || !iso) return '';
+		const d = new Date(iso);
+		if (Number.isNaN(d.getTime())) return '';
+		return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+	}
+
+	/** datetime-local value (interpreted as local time) → RFC 3339, or undefined if empty/invalid. */
+	function fromLocalInput(v: unknown): string | undefined {
+		if (typeof v !== 'string' || v === '') return undefined;
+		const d = new Date(v);
+		if (Number.isNaN(d.getTime())) return undefined;
+		return d.toISOString();
 	}
 
 	function jsonToValue(text: string): unknown {
@@ -116,6 +136,17 @@
 				}
 				case 'boolean': {
 					payload[f.name] = Boolean(draft[f.name]);
+					break;
+				}
+				case 'datetime': {
+					const v = (draft[f.name] as string) ?? '';
+					if (v === '') {
+						if (f.required) throw new Error(`"${f.label}" is required`);
+						continue;
+					}
+					const iso = fromLocalInput(v);
+					if (!iso) throw new Error(`"${f.label}" must be a valid date and time`);
+					payload[f.name] = iso;
 					break;
 				}
 				case 'eligibility': {
@@ -203,6 +234,8 @@
 					</select>
 				{:else if f.type === 'textarea'}
 					<textarea class="textarea" rows={f.rows ?? 4} placeholder={f.placeholder} bind:value={draft[f.name] as string}></textarea>
+				{:else if f.type === 'datetime'}
+					<input class="input" type="datetime-local" bind:value={draft[f.name] as string} />
 				{:else if f.type === 'number'}
 					<input class="input" type="number" placeholder={f.placeholder} bind:value={draft[f.name] as string} />
 				{:else}

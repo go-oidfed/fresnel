@@ -7,6 +7,8 @@
 	import DataTable from '$lib/components/DataTable.svelte';
 	import RecordForm from '$lib/components/RecordForm.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
+	import CopyButton from '$lib/components/CopyButton.svelte';
+	import { fmtDateTime } from '$lib/format';
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
 	import type { AdminToken, CreateTokenResult } from '$lib/api/types';
 
@@ -66,12 +68,7 @@
 			placeholder: 'keys:rw, trust_anchors:ro, ...',
 			helper: 'Serialized "name[:ro|rw],..." list; empty = full admin (legacy).'
 		},
-		{
-			name: 'expires_at',
-			label: 'Expires at (RFC 3339)',
-			placeholder: '2027-12-31T23:59:59Z',
-			helper: 'Empty = unlimited token.'
-		}
+		{ name: 'expires_at', label: 'Expires at (local time)', type: 'datetime', helper: 'Leave empty for an unlimited token.' }
 	];
 
 	onMount(() => {
@@ -126,7 +123,7 @@
 				{/if}
 			{:else if c.key === 'expires_at'}
 				{#if t.expires_at}
-					<span class="mono">{t.expires_at.slice(0, 10)}</span>
+					<span class="mono">{fmtDateTime(t.expires_at)}</span>
 				{:else}
 					<span class="muted">unlimited</span>
 				{/if}
@@ -151,7 +148,10 @@
 						<button class="btn btn-ghost btn-sm" onclick={() => (result = null)}>✕</button>
 					</div>
 					<p class="muted">The raw token value is shown only once — copy it now.</p>
-					<div class="token-box mono">{result.access_token}</div>
+					<div class="token-row">
+						<div class="token-box mono">{result.access_token}</div>
+						<CopyButton value={result.access_token} label="Copy" />
+					</div>
 					<div class="kvrow">
 						<span class="muted">Name</span>
 						<span>{result.name}</span>
@@ -244,6 +244,13 @@
 		font-size: 12.5px;
 		word-break: break-all;
 		user-select: all;
+		flex: 1;
+	}
+	.token-row {
+		display: flex;
+		gap: var(--sp-2);
+		align-items: center;
+		margin: var(--sp-3) 0;
 	}
 	.kvrow {
 		display: grid;

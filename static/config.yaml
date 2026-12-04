@@ -2,7 +2,7 @@
 # partial file is fine and a missing file just means defaults. Structured,
 # nested options go here — anything that doesn't fit a flat env string.
 admin:
-  apiBase: http://localhost:8765/api/admin/v2
+  apiBase: http://localhost:2912/api/admin/v2
 
 theme:
   # Accent color (any CSS color). Drives links, active states, primary buttons,
