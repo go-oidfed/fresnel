@@ -45,6 +45,11 @@ export type EntityCheckerConfig = S['EntityCheckerConfig'];
 export type User = S['User'];
 export type CreateUserRequest = S['CreateUserRequest'];
 export type UpdateUserRequest = S['UpdateUserRequest'];
+export type StatsSummary = S['StatsSummary'];
+export type StatsTopEntry = S['StatsTopEntry'];
+export type StatsTimeSeriesPoint = S['StatsTimeSeriesPoint'];
+export type StatsLatency = S['StatsLatency'];
+export type StatsDaily = S['StatsDaily'];
 
 /** The caller's effective access per privilege route-group (ro | rw). */
 export type Privileges = Record<string, 'ro' | 'rw'>;

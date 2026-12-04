@@ -19,7 +19,7 @@ const ALL_FEATURES = [
 	'general_metadata_policy', 'general_metadata_policy_entity_type', 'general_constraints',
 	'metadata_policy_crit', 'enroll_check', 'trust_anchors', 'trust_mark_types',
 	'trust_mark_issuers', 'trust_mark_owners', 'trust_mark_issuance', 'trust_mark_subjects',
-	'trust_mark_instances', 'eligibility_check', 'users',
+	'trust_mark_instances', 'eligibility_check', 'users', 'stats',
 	'auth:basic', 'auth:session_tokens', 'auth:service_tokens', 'auth:actor_overwrite', 'auth:privileges'
 ];
 const DISABLED = new Set((process.env.MOCK_DISABLED_FEATURES || '').split(',').filter(Boolean));
@@ -55,6 +55,97 @@ let nextTokenId = 100;
 let nextUserId = 2;
 const issueTokenValue = (prefix) => `${prefix}-${crypto.randomUUID()}`;
 const ACTIVE_SESSION_TTL = 8 * 3600;
+
+// Stats: deterministic mock data generated within the requested range.
+const STATS_ENDPOINTS = ['fetch', 'list', 'resolve', 'entity-configuration', 'trust-anchor'];
+const STATS_CLIENTS = ['203.0.113.7', '198.51.100.23', '192.0.2.88', '2001:db8::1', '203.0.113.99', '198.51.100.5'];
+const STATS_COUNTRIES = ['DE', 'US', 'NL', 'FR', 'GB', 'JP'];
+const STATS_UAS = ['curl/8.5.0', 'oidc-federation-client/1.2', 'Go-http-client/1.1', 'Mozilla/5.0 (compatible)', 'Python-urllib/3.12'];
+const STATS_LATENCY = { p50_ms: 28, p75_ms: 92, p90_ms: 170, p95_ms: 214, p99_ms: 486, avg_ms: 41.7, min_ms: 2, max_ms: 1240 };
+
+function statsRange(q) {
+	const nowMs = Date.now();
+	let fromMs = nowMs - 24 * 3600e3;
+	let toMs = nowMs;
+	if (q.from || q.to) {
+		const f = q.from ? new Date(q.from).getTime() : NaN;
+		const t = q.to ? new Date(q.to).getTime() : NaN;
+		if (!Number.isNaN(f)) fromMs = f;
+		if (!Number.isNaN(t)) toMs = t;
+		if (Number.isNaN(fromMs) && Number.isNaN(toMs)) {
+			fromMs = nowMs - 24 * 3600e3;
+			toMs = nowMs;
+		}
+	}
+	if (!(toMs > fromMs)) toMs = fromMs + 24 * 3600e3;
+	return [fromMs, toMs];
+}
+
+const statsHours = (fromMs, toMs) => Math.max((toMs - fromMs) / 3600e3, 1);
+
+function statsSummaryBody(fromMs, toMs) {
+	const hours = statsHours(fromMs, toMs);
+	const total = Math.max(Math.floor(hours * 137.4), 10);
+	const errors = Math.floor(total * 0.028);
+	const spread = (n, weights) => {
+		const sum = weights.reduce((a, b) => a + b, 0);
+		return Object.fromEntries(weights.map((w, i) => [STATS_ENDPOINTS[i], Math.max(Math.floor((n * w) / sum), 1)]));
+	};
+	return {
+		total_requests: total,
+		total_errors: errors,
+		error_rate: Number((errors / total).toFixed(4)),
+		avg_latency_ms: 41.7,
+		p50_latency_ms: 28,
+		p95_latency_ms: 214,
+		p99_latency_ms: 486,
+		unique_clients: Math.ceil(hours / 3) + 40,
+		unique_user_agents: 17,
+		requests_by_status: { '200': total - errors, '404': Math.floor(errors * 0.6), '429': errors - Math.floor(errors * 0.6) },
+		requests_by_endpoint: spread(total, [44, 26, 15, 10, 5])
+	};
+}
+
+function topEntries(values, fromMs, toMs, limit) {
+	const base = Math.floor(statsHours(fromMs, toMs) * 40);
+	return values.map((v, i) => ({ value: v, count: Math.max(base - i * 7, 3) })).slice(0, limit);
+}
+
+function statsTimeseries(fromMs, toMs, interval) {
+	const stepMs = interval === 'day' ? 86400e3 : interval === 'week' ? 7 * 86400e3 : 3600e3;
+	const pts = [];
+	for (let t = fromMs; t <= toMs; t += stepMs) {
+		const k = Math.floor(t / 3600e3);
+		pts.push({
+			timestamp: new Date(t).toISOString(),
+			request_count: 60 + ((k * 37) % 480),
+			error_count: (k * 13) % 9,
+			avg_latency_ms: 25 + ((k * 7) % 60)
+		});
+	}
+	return pts;
+}
+
+function statsDaily(fromMs, toMs) {
+	const rows = [];
+	for (let t = fromMs; t <= toMs; t += 86400e3) {
+		const iso = new Date(t).toISOString();
+		const k = Math.floor(t / 86400e3);
+		STATS_ENDPOINTS.forEach((e, i) => {
+			rows.push({
+				id: rows.length + 1,
+				created_at: iso,
+				updated_at: iso,
+				date: iso.slice(0, 10),
+				endpoint: e,
+				status_code: 200,
+				request_count: ((k * (i + 3) * 11) % 900) + 50,
+				error_count: (k * (i + 1)) % 5
+			});
+		});
+	}
+	return rows;
+}
 
 const trustAnchors = [
 	{ id: uid(), entity_id: 'https://ta.example.org', enable_jwks_update: false, key_poll_interval: 0, jwks: { keys: [{ kty: 'EC', crv: 'P-256', kid: 'ta-1', alg: 'ES256', use: 'sig' }] } }
@@ -290,6 +381,48 @@ const server = http.createServer(async (req, res) => {
 	}
 
 	if (!authOk(req)) return err(res, 401, 'invalid_request', 'authentication failed');
+
+	// stats (deterministic mock data; from/to defaults to the last 24 hours)
+	if (rp.startsWith('/stats')) {
+		if (rp === '/stats/summary' && m === 'GET') {
+			const [f, t] = statsRange(q);
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), summary: statsSummaryBody(f, t) });
+		}
+		const topHit = rp.match(/^\/stats\/top\/([a-z-]+)$/);
+		if (topHit && m === 'GET') {
+			const [f, t] = statsRange(q);
+			const limit = Math.min(Math.max(Number(q.limit) || 10, 1), 100);
+			const key = topHit[1];
+			const src = key === 'endpoints' ? STATS_ENDPOINTS : key === 'clients' ? STATS_CLIENTS : key === 'countries' ? STATS_COUNTRIES : STATS_UAS;
+			const field = key === 'user-agents' ? 'user_agents' : key;
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), limit, [field]: topEntries(src, f, t, limit) });
+		}
+		if (rp === '/stats/timeseries' && m === 'GET') {
+			const [f, t] = statsRange(q);
+			const interval = q.interval === 'day' || q.interval === 'week' ? q.interval : 'hour';
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), interval, timeseries: statsTimeseries(f, t, interval) });
+		}
+		if (rp === '/stats/latency' && m === 'GET') {
+			const [f, t] = statsRange(q);
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), latency: STATS_LATENCY });
+		}
+		if (rp === '/stats/daily' && m === 'GET') {
+			const [f, t] = statsRange(q);
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), daily: statsDaily(f, t) });
+		}
+		if (rp === '/stats/export' && m === 'GET') {
+			const [f, t] = statsRange(q);
+			const rows = statsDaily(f, t);
+			if (q.format === 'json') {
+				res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="stats.json"' });
+				return res.end(JSON.stringify(rows, null, 2));
+			}
+			const csv = ['date,endpoint,status_code,request_count,error_count', ...rows.map((r) => [r.date, r.endpoint, r.status_code, r.request_count, r.error_count].join(','))].join('\n');
+			res.writeHead(200, { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="stats.csv"' });
+			return res.end(csv);
+		}
+		return err(res, 404, 'not_found', 'unknown stats path');
+	}
 
 	// users (user management)
 	if (rp === '/users' && m === 'GET') return json(res, 200, usersList.map(toUser));

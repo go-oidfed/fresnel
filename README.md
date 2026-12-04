@@ -34,6 +34,11 @@ job too.
 - **Service tokens** (`/tokens`): create (name, actor, `X-Actor` override, privileges,
   optional RFC 3339 expiry — the raw token is displayed once), list service/session
   tokens, revoke. Shown when `/info` reports `auth:service_tokens`.
+- **Statistics** (`/stats`): summary cards (requests, errors, latency percentiles, unique
+  clients/agents), request time series (hour/day/week), top endpoints/clients/countries/
+  user agents, latency percentile table, daily aggregates, and CSV/JSON export — over a
+  selectable range (24h / 7d / 30d presets or a custom window). Shown when `/info` reports
+  `stats`.
 - **Privileges**: the Instance page shows the caller's effective per-group grants
   (`ro`/`rw`) from `/info`; mutating actions on the Users/Tokens pages are gated on
   `rw` for that group.
@@ -74,7 +79,8 @@ management and token auth: log in with `admin` / `admin`, issue session tokens v
 `POST /login`, manage users under `/users` and service tokens under `/tokens`. User
 password changes take effect on the next login. Without `MOCK_AUTH` every route is open
 and the UI falls back to the legacy /info-probe login; `Bearer secret` still works as a
-token.
+token. All `/stats` endpoints and CSV/JSON export are served with deterministic mock data
+in any requested range.
 
 > Pick a browser-allowed port: 6000 and 6665–6669 are Chrome/Firefox restricted ports —
 > `fetch` to them fails with `ERR_UNSAFE_PORT` / "NetworkError" while curl works fine.

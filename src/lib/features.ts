@@ -39,6 +39,7 @@ export const FEATURE_LABELS: Record<Feature, string> = {
 	trust_mark_instances: 'Trust mark instances',
 	eligibility_check: 'Eligibility checking',
 	users: 'User management',
+	stats: 'Statistics',
 	'auth:basic': 'Auth — HTTP Basic',
 	'auth:session_tokens': 'Auth — session tokens',
 	'auth:service_tokens': 'Auth — service tokens',
@@ -62,7 +63,8 @@ export const NAV: NavGroup[] = [
 		title: 'Overview',
 		items: [
 			{ href: '/', label: 'Dashboard', feature: null },
-			{ href: '/about', label: 'Instance', feature: null }
+			{ href: '/about', label: 'Instance', feature: null },
+			{ href: '/stats', label: 'Stats', feature: 'stats' }
 		]
 	},
 	{

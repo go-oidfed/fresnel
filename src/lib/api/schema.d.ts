@@ -79,6 +79,9 @@ export interface paths {
          *       entity checker. Reported only when the implementation provides eligibility
          *       checking at all; when absent, clients MUST NOT use `eligibility_config` and the
          *       field is not supported.
+         *     - `stats`: `/api/admin/v2/stats` statistics and analytics endpoints;
+         *       only when a statistics storage backend is configured (statistics
+         *       collection enabled).
          *     - `users`: `/api/admin/v2/users`, `/api/admin/v2/users/{username}`:
          *       user CRUD and password management. Only when user management is
          *       enabled.
@@ -1927,6 +1930,484 @@ export interface paths {
         patch: operations["patchTrustMarkType"];
         trace?: never;
     };
+    "/api/admin/v2/stats/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overall statistics for a time range
+         * @description Defaults to the last 24 hours when `from`/`to` are omitted.
+         */
+        get: operations["getStatsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/top/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top endpoints by request count */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                    /** @description Maximum number of entries (1-100, default 10). */
+                    limit?: components["parameters"]["StatsLimitParam"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            limit?: number;
+                            endpoints?: components["schemas"]["StatsTopEntry"][];
+                        };
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/top/user-agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top user agents by request count */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                    /** @description Maximum number of entries (1-100, default 10). */
+                    limit?: components["parameters"]["StatsLimitParam"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            limit?: number;
+                            user_agents?: components["schemas"]["StatsTopEntry"][];
+                        };
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/top/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top client IPs by request count */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                    /** @description Maximum number of entries (1-100, default 10). */
+                    limit?: components["parameters"]["StatsLimitParam"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            limit?: number;
+                            clients?: components["schemas"]["StatsTopEntry"][];
+                        };
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/top/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top countries by request count */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                    /** @description Maximum number of entries (1-100, default 10). */
+                    limit?: components["parameters"]["StatsLimitParam"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            limit?: number;
+                            countries?: components["schemas"]["StatsTopEntry"][];
+                        };
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/top/params": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Top query parameters for an endpoint */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                    /** @description Maximum number of entries (1-100, default 10). */
+                    limit?: components["parameters"]["StatsLimitParam"];
+                    /** @description Restrict to one federation endpoint type (e.g. fetch). */
+                    endpoint?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            limit?: number;
+                            endpoint?: string;
+                            params?: components["schemas"]["StatsTopEntry"][];
+                        };
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Request time series */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                    /** @description Restrict to one federation endpoint type. */
+                    endpoint?: string;
+                    /** @description Aggregation interval. */
+                    interval?: "minute" | "hour" | "day" | "week";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            endpoint?: string;
+                            interval?: string;
+                            timeseries?: components["schemas"]["StatsTimeSeriesPoint"][];
+                        };
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/latency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latency percentiles */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                    /** @description Restrict to one federation endpoint type. */
+                    endpoint?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            endpoint?: string;
+                            latency?: components["schemas"]["StatsLatency"];
+                        };
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aggregated daily statistics */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            from?: string;
+                            /** Format: date-time */
+                            to?: string;
+                            daily?: components["schemas"]["StatsDaily"][];
+                        };
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v2/stats/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export statistics (CSV or JSON) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                    from?: components["parameters"]["StatsFromParam"];
+                    /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                    to?: components["parameters"]["StatsToParam"];
+                    /** @description Export format. */
+                    format?: "csv" | "json";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /** @description Attachment when format=csv. */
+                        "text/csv": string;
+                        /** @description Attachment when format=json. */
+                        "application/json": string;
+                    };
+                };
+                500: components["responses"]["ServerError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2132,7 +2613,7 @@ export interface components {
          * @description An API feature an instance may support; see the `GET /info` endpoint description for the routes each feature covers and for the meanings of the state values a `features` map entry can report.
          * @enum {string}
          */
-        Feature: "conditional_status" | "audit_log" | "authority_hints" | "entity_configuration" | "published_trust_marks" | "keys" | "kms" | "kms_rotation" | "federation_endpoints" | "subordinates" | "subordinate_config" | "subordinate_status" | "subordinate_jwks" | "subordinate_metadata" | "subordinate_metadata_entity_type" | "subordinate_metadata_policy" | "subordinate_metadata_policy_entity_type" | "subordinate_constraints" | "subordinate_statement" | "general_metadata_policy" | "general_metadata_policy_entity_type" | "general_constraints" | "metadata_policy_crit" | "enroll_check" | "trust_anchors" | "trust_mark_types" | "trust_mark_issuers" | "trust_mark_owners" | "trust_mark_issuance" | "trust_mark_subjects" | "trust_mark_instances" | "eligibility_check" | "users" | "auth:basic" | "auth:session_tokens" | "auth:service_tokens" | "auth:actor_overwrite" | "auth:privileges";
+        Feature: "conditional_status" | "audit_log" | "authority_hints" | "entity_configuration" | "published_trust_marks" | "keys" | "kms" | "kms_rotation" | "federation_endpoints" | "subordinates" | "subordinate_config" | "subordinate_status" | "subordinate_jwks" | "subordinate_metadata" | "subordinate_metadata_entity_type" | "subordinate_metadata_policy" | "subordinate_metadata_policy_entity_type" | "subordinate_constraints" | "subordinate_statement" | "general_metadata_policy" | "general_metadata_policy_entity_type" | "general_constraints" | "metadata_policy_crit" | "enroll_check" | "trust_anchors" | "trust_mark_types" | "trust_mark_issuers" | "trust_mark_owners" | "trust_mark_issuance" | "trust_mark_subjects" | "trust_mark_instances" | "eligibility_check" | "stats" | "users" | "auth:basic" | "auth:session_tokens" | "auth:service_tokens" | "auth:actor_overwrite" | "auth:privileges";
         Info: {
             /**
              * @description Version of the implementing product (e.g. the LightHouse software version).
@@ -3633,6 +4114,67 @@ export interface components {
             /** @description New serialized privilege list "name[:ro|rw],..."; empty clears the grants (back to full admin). Omit to leave unchanged. Requires the users:rw privilege. */
             privileges?: string;
         };
+        StatsSummary: {
+            total_requests?: number;
+            total_errors?: number;
+            error_rate?: number;
+            avg_latency_ms?: number;
+            p50_latency_ms?: number;
+            p95_latency_ms?: number;
+            p99_latency_ms?: number;
+            unique_clients?: number;
+            unique_user_agents?: number;
+            requests_by_status?: {
+                [key: string]: number;
+            };
+            requests_by_endpoint?: {
+                [key: string]: number;
+            };
+        };
+        StatsTopEntry: {
+            value?: string;
+            count?: number;
+        };
+        StatsTimeSeriesPoint: {
+            /** Format: date-time */
+            timestamp?: string;
+            request_count?: number;
+            error_count?: number;
+            avg_latency_ms?: number;
+        };
+        StatsLatency: {
+            p50_ms?: number;
+            p75_ms?: number;
+            p90_ms?: number;
+            p95_ms?: number;
+            p99_ms?: number;
+            avg_ms?: number;
+            min_ms?: number;
+            max_ms?: number;
+        };
+        StatsDaily: {
+            id?: number;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            /** Format: date */
+            date?: string;
+            endpoint?: string;
+            status_code?: number;
+            request_count?: number;
+            error_count?: number;
+            duration_p50_ms?: number;
+            duration_p95_ms?: number;
+            duration_p99_ms?: number;
+            duration_avg_ms?: number;
+            duration_min_ms?: number;
+            duration_max_ms?: number;
+            top_user_agents?: components["schemas"]["StatsTopEntry"][];
+            top_countries?: components["schemas"]["StatsTopEntry"][];
+            top_client_ips?: components["schemas"]["StatsTopEntry"][];
+            top_params?: components["schemas"]["StatsTopEntry"][];
+        };
     };
     responses: {
         /** @description Invalid request parameters */
@@ -3691,6 +4233,12 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+        StatsFromParam: string;
+        /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+        StatsToParam: string;
+        /** @description Maximum number of entries (1-100, default 10). */
+        StatsLimitParam: number;
         /** @description Optional message (at most 1000 characters) recorded in the audit log for the change (and in the subordinate event log for subordinate changes). Accepted by all mutating requests (POST, PUT, PATCH, DELETE). */
         AuditMessageParam: string;
         /** @description The id of the subordinate */
@@ -6869,6 +7417,38 @@ export interface operations {
             };
             400: components["responses"]["BadRequestError"];
             404: components["responses"]["NotFoundError"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getStatsSummary: {
+        parameters: {
+            query?: {
+                /** @description Start of the time range (RFC3339 or YYYY-MM-DD). */
+                from?: string;
+                /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        from?: string;
+                        /** Format: date-time */
+                        to?: string;
+                        summary?: components["schemas"]["StatsSummary"];
+                    };
+                };
+            };
             500: components["responses"]["ServerError"];
         };
     };
