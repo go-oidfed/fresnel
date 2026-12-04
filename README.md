@@ -35,10 +35,13 @@ job too.
   optional RFC 3339 expiry — the raw token is displayed once), list service/session
   tokens, revoke. Shown when `/info` reports `auth:service_tokens`.
 - **Statistics** (`/stats`): summary cards (requests, errors, latency percentiles, unique
-  clients/agents), request time series (hour/day/week), top endpoints/clients/countries/
-  user agents, latency percentile table, daily aggregates, and CSV/JSON export — over a
-  selectable range (24h / 7d / 30d presets or a custom window). Shown when `/info` reports
-  `stats`.
+  clients/agents), a request/error time-series chart (minute/hour/day/week), top
+  endpoints/clients/countries/user-agents/query-parameters, latency percentile table,
+  a color-coded requests-by-status stacked bar, an expandable per-day breakdown
+  (endpoint/status with avg latency), and CSV/JSON export — over a selectable range
+  (1h / 24h / 7d / 30d / 90d presets or a custom window). Top-endpoint rows open a
+  per-endpoint drill-down (KPIs, series, status, query parameters); the page
+  auto-refreshes every 60s. Shown when `/info` reports `stats`.
 - **Privileges**: the Instance page shows the caller's effective per-group grants
   (`ro`/`rw`) from `/info`; mutating actions on the Users/Tokens pages are gated on
   `rw` for that group.

@@ -6,6 +6,9 @@
 	import { config } from '$lib/config.svelte';
 	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
 	import { fmtDateTime } from '$lib/format';
+	import TimeSeriesChart from './TimeSeriesChart.svelte';
+	import Donut from './Donut.svelte';
+	import { donutColor } from './donut-colors';
 	import type { StatsSummary, StatsTopEntry, StatsTimeSeriesPoint, StatsLatency, StatsDaily } from '$lib/api/types';
 
 	const HOUR = 3_600_000;
@@ -16,12 +19,13 @@
 		summary: StatsSummary;
 	}
 	interface TopResponse {
-		from: string;
-		to: string;
+		from?: string;
+		to?: string;
 		endpoints?: StatsTopEntry[];
 		clients?: StatsTopEntry[];
 		countries?: StatsTopEntry[];
 		user_agents?: StatsTopEntry[];
+		params?: StatsTopEntry[];
 	}
 	interface TimeseriesResponse {
 		from: string;
@@ -39,15 +43,23 @@
 		daily: StatsDaily[];
 	}
 
-	type RangeKey = '24h' | '7d' | '30d' | '90d' | 'custom';
+	type RangeKey = '1h' | '24h' | '7d' | '30d' | '90d' | 'custom';
+	type IntervalKey = 'minute' | 'hour' | 'day' | 'week';
 
 	let range = $state<RangeKey>('24h');
 	let fromInput = $state('');
 	let toInput = $state('');
-	let interval = $state<'hour' | 'day' | 'week'>('hour');
+	let interval = $state<IntervalKey>('hour');
+	// Number of full spans the window is stepped back from now (arrow paging).
+	let windowBack = $state(0);
+	// Snap windows to period boundaries: 24h → since midnight, 7d/30d/90d →
+	// full calendar days, 1h → since the full hour.
+	let aligned = $state(false);
 
 	let loading = $state(false);
+	let refreshing = $state(false);
 	let error = $state<ApiError | null>(null);
+	let statsDisabled = $state(false);
 	let summary = $state<StatsSummary | null>(null);
 	let rangeText = $state('');
 	let tops = $state<Record<string, StatsTopEntry[]>>({});
@@ -55,8 +67,18 @@
 	let latency = $state<StatsLatency | null>(null);
 	let daily = $state<StatsDaily[]>([]);
 
+	// Per-endpoint drill-down.
+	let selectedEndpoint = $state<string | null>(null);
+	let endpointTimeseries = $state<StatsTimeSeriesPoint[]>([]);
+	let endpointLatency = $state<StatsLatency | null>(null);
+	let endpointParams = $state<StatsTopEntry[]>([]);
+	let endpointLoading = $state(false);
+
+	// Daily-rollup expander.
+	let expandedDate = $state<string | null>(null);
+
 	const TOP_SECTIONS: { key: string; title: string }[] = [
-		{ key: 'endpoints', title: 'Top endpoints' },
+		{ key: 'params', title: 'Top query parameters' },
 		{ key: 'clients', title: 'Top client IPs' },
 		{ key: 'countries', title: 'Top countries' },
 		{ key: 'user-agents', title: 'Top user agents' }
@@ -66,26 +88,57 @@
 		return v ? new Date(v).toISOString() : '';
 	}
 
-	function query(): { from: string; to: string } {
-		if (range === 'custom') return { from: toIso(fromInput), to: toIso(toInput) };
-		const now = Date.now();
-		const span =
-			range === '90d' ? 90 * 24 * HOUR : range === '7d' ? 7 * 24 * HOUR : range === '30d' ? 30 * 24 * HOUR : 24 * HOUR;
-		return { from: new Date(now - span).toISOString(), to: new Date(now).toISOString() };
+	function spanFor(r: RangeKey): number {
+		return r === '90d' ? 90 * 24 * HOUR :
+			r === '30d' ? 30 * 24 * HOUR :
+			r === '7d' ? 7 * 24 * HOUR :
+			r === '1h' ? HOUR : 24 * HOUR;
 	}
 
+	function localDayStart(t: number): number {
+		const d = new Date(t);
+		d.setHours(0, 0, 0, 0);
+		return d.getTime();
+	}
+
+	function query(): { from: string; to: string } {
+		if (range === 'custom') return { from: toIso(fromInput), to: toIso(toInput) };
+		const span = spanFor(range);
+		const end = Date.now() - windowBack * span;
+		if (aligned) {
+			// Snap to the user's local period boundaries: 24h → since midnight,
+			// 7d/30d/90d → full calendar days, 1h → since the full hour. Paged
+			// windows are complete periods; only the live window ends at `now`.
+			if (range === '1h') {
+				const from = Math.floor(end / HOUR) * HOUR;
+				return { from: new Date(from).toISOString(), to: new Date(windowBack === 0 ? end : from + HOUR).toISOString() };
+			}
+			const from = localDayStart(end - span + 24 * HOUR);
+			return { from: new Date(from).toISOString(), to: new Date(windowBack === 0 ? end : from + span).toISOString() };
+		}
+		return { from: new Date(end - span).toISOString(), to: new Date(end).toISOString() };
+	}
+
+	let inflight = false;
 	async function load(): Promise<void> {
+		if (inflight) return;
+		inflight = true;
+		const hadData = summary !== null || timeseries.length > 0 || daily.length > 0;
 		loading = true;
+		refreshing = hadData; // dim stale data during background refresh instead of flashing
 		error = null;
+		if (selectedEndpoint) endpointLoading = true;
 		const q = query();
+		const tsQ = { ...q, interval };
 		try {
-			const [sum, end, cli, cou, ua, ts, lat, day] = await Promise.all([
+			const [sum, end, cli, cou, ua, params, ts, lat, day] = await Promise.all([
 				apiFetch<SummaryResponse>('GET', '/stats/summary', { query: q }),
 				apiFetch<TopResponse>('GET', '/stats/top/endpoints', { query: q }),
 				apiFetch<TopResponse>('GET', '/stats/top/clients', { query: q }),
 				apiFetch<TopResponse>('GET', '/stats/top/countries', { query: q }),
 				apiFetch<TopResponse>('GET', '/stats/top/user-agents', { query: q }),
-				apiFetch<TimeseriesResponse>('GET', '/stats/timeseries', { query: { ...q, interval } }),
+				apiFetch<TopResponse>('GET', '/stats/top/params', { query: q }),
+				apiFetch<TimeseriesResponse>('GET', '/stats/timeseries', { query: tsQ }),
 				apiFetch<LatencyResponse>('GET', '/stats/latency', { query: q }),
 				apiFetch<DailyResponse>('GET', '/stats/daily', { query: q })
 			]);
@@ -93,6 +146,7 @@
 			rangeText = sum.from && sum.to ? `${fmtDateTime(sum.from)} → ${fmtDateTime(sum.to)}` : '';
 			tops = {
 				endpoints: end.endpoints ?? [],
+				params: params.params ?? [],
 				clients: cli.clients ?? [],
 				countries: cou.countries ?? [],
 				'user-agents': ua.user_agents ?? []
@@ -100,49 +154,72 @@
 			timeseries = ts.timeseries ?? [];
 			latency = lat.latency ?? null;
 			daily = day.daily ?? [];
+
+			if (selectedEndpoint) {
+				endpointLoading = true;
+				try {
+					const eq = { ...q, endpoint: selectedEndpoint };
+					const [ets, elat, epar] = await Promise.all([
+						apiFetch<TimeseriesResponse>('GET', '/stats/timeseries', { query: { ...eq, interval } }),
+						apiFetch<LatencyResponse>('GET', '/stats/latency', { query: eq }),
+						apiFetch<TopResponse>('GET', '/stats/top/params', { query: eq })
+					]);
+					endpointTimeseries = ets.timeseries ?? [];
+					endpointLatency = elat.latency ?? null;
+					endpointParams = epar.params ?? [];
+				} finally {
+					endpointLoading = false;
+				}
+			}
 		} catch (e) {
-			error = e instanceof ApiError ? e : new ApiError(0, { error: 'error', error_description: String(e) });
+			const apiErr = e instanceof ApiError ? e : new ApiError(0, { error: 'error', error_description: String(e) });
+			error = apiErr;
+			// A 404 from the stats endpoints means stats collection is disabled.
+			statsDisabled = apiErr.status === 404;
 		} finally {
 			loading = false;
+			refreshing = false;
+			endpointLoading = false;
+			inflight = false;
 		}
 	}
 
-	const tsMax = $derived(timeseries.reduce((m, p) => Math.max(m, p.request_count ?? 0), 0));
-
-	// Width of the rendered chart; drives whether x labels fit upright or are rotated 90°.
-	let chartWidth = $state(0);
-	const dense = $derived(timeseries.length > 0 && chartWidth / timeseries.length < 48);
-	// Vertical band height sized to the longest label: hour labels are 5 chars,
-	// date labels 10; upright fits in 30px.
-	const bandH = $derived(dense ? (interval === 'hour' ? 64 : 121) : 30); // 5px gap + content height
-
-	/** Round up to a chart-friendly axis max (1/2/5 × 10^n). */
-	function niceMax(v: number): number {
-		if (v <= 0) return 1;
-		const pow = Math.pow(10, Math.floor(Math.log10(v)));
-		const n = v / pow;
-		return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow;
+	function setRange(r: RangeKey): void {
+		range = r;
+		windowBack = 0;
+		// minute is only meaningful inside a 1h window; leave the explicit
+		// interval alone otherwise.
+		if (r === '1h' && interval !== 'minute') interval = 'minute';
+		else if (r !== '1h' && interval === 'minute') interval = 'hour';
+		load();
 	}
 
-	/** y-axis ticks at 0/25/50/75/100% of the axis max (bar area is 150px tall). */
-	const yMax = $derived(niceMax(tsMax));
-	const yTicks = $derived(
-		[0, 0.25, 0.5, 0.75, 1].map((f) => ({ pct: f * 100, top: 150 - f * 150, label: String(Math.round(yMax * f)) }))
-	);
-
-	/** x tick content: hour labels HH:MM; day/week labels the full YYYY-MM-DD. */
-	function tickLabel(p: StatsTimeSeriesPoint, iv: string): string {
-		const ts = p.timestamp;
-		if (!ts) return '';
-		return iv === 'hour' ? ts.slice(11, 16) : ts.slice(0, 10);
+	/** Step the window back (1) or forward (-1) by one full span, clamped to now. */
+	function shiftWindow(delta: number): void {
+		const span = spanFor(range);
+		const maxBack = Math.floor((365 * 24 * HOUR) / span);
+		const next = Math.min(Math.max(windowBack + delta, 0), maxBack);
+		if (next === windowBack) return;
+		windowBack = next;
+		load();
 	}
 
-	async function exportCsv(): Promise<void> {
+	function toggleAligned(): void {
+		aligned = !aligned;
+		load();
+	}
+
+	function setIntervalKey(iv: IntervalKey): void {
+		interval = iv;
+		load();
+	}
+
+	async function exportFile(format: 'csv' | 'json'): Promise<void> {
 		const q = query();
 		const params = new URLSearchParams();
 		if (q.from) params.set('from', q.from);
 		if (q.to) params.set('to', q.to);
-		params.set('format', 'csv');
+		params.set('format', format);
 		try {
 			const res = await fetch(`${config().value.admin.apiBase}/stats/export?${params}`, { headers: authHeaders() });
 			if (!res.ok) throw new Error(`export failed (HTTP ${res.status})`);
@@ -150,7 +227,7 @@
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
 			a.href = url;
-			a.download = `fresnel-stats-${new Date(q.from).toISOString().slice(0, 19)}.csv`;
+			a.download = `fresnel-stats-${new Date(q.from).toISOString().slice(0, 19)}.${format}`;
 			a.click();
 			URL.revokeObjectURL(url);
 		} catch (e) {
@@ -158,16 +235,84 @@
 		}
 	}
 
+	// Initial load + 60s auto-refresh (polling) while the page is mounted.
 	onMount(() => {
 		load();
+		const t = setInterval(() => { load(); }, 60_000);
+		return () => clearInterval(t);
 	});
+
+	// ---- daily rollup (one row per completed date, expandable to endpoint/status) ----
+	interface DailyTotal {
+		date: string;
+		requests: number;
+		errors: number;
+		topEndpoint: string;
+		rows: StatsDaily[];
+	}
+	function rollUpDaily(rows: StatsDaily[]): DailyTotal[] {
+		const by = new Map<string, DailyTotal>();
+		for (const r of rows) {
+			const date = r.date ?? '';
+			let e = by.get(date);
+			if (!e) {
+				e = { date, requests: 0, errors: 0, topEndpoint: '', rows: [] };
+				by.set(date, e);
+			}
+			const req = r.request_count ?? 0;
+			e.requests += req;
+			e.errors += r.error_count ?? 0;
+			if (req > (e.rows[0]?.request_count ?? 0)) e.topEndpoint = r.endpoint ?? '';
+			e.rows.push(r);
+		}
+		return [...by.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+	}
+	const dailyTotals = $derived(rollUpDaily(daily));
+
+	// ---- per-endpoint derived values (drill-down) ----
+	const epRows = $derived(selectedEndpoint ? daily.filter((r) => r.endpoint === selectedEndpoint) : []);
+	const epTotal = $derived(epRows.reduce((a, r) => a + (r.request_count ?? 0), 0));
+	const epErrors = $derived(epRows.reduce((a, r) => a + (r.error_count ?? 0), 0));
+	const epRate = $derived(epTotal > 0 ? epErrors / epTotal : 0);
+	const epByStatus = $derived(
+		Object.entries(
+			epRows.reduce<Record<string, number>>((acc, r) => {
+				const k = String(r.status_code ?? '');
+				acc[k] = (acc[k] ?? 0) + (r.request_count ?? 0);
+				return acc;
+			}, {})
+		).sort((a, b) => Number(a[0]) - Number(b[0]))
+	);
+
+	// ---- status tiers + top-list helpers ----
+	function statusTier(code: string): string {
+		if (code.startsWith('2')) return 's2xx';
+		if (code.startsWith('3')) return 's3xx';
+		if (code.startsWith('4')) return 's4xx';
+		return 's5xx';
+	}
+	function statusEntries(map: Record<string, number> | undefined): [string, number][] {
+		return Object.entries(map ?? {}).sort((a, b) => Number(a[0]) - Number(b[0]));
+	}
+	function listTotal(list: StatsTopEntry[] | undefined): number {
+		return (list ?? []).reduce((a, e) => a + (e.count ?? 0), 0);
+	}
+	function sharePct(e: StatsTopEntry, total: number): number {
+		return total > 0 ? Math.round(((e.count ?? 0) / total) * 100) : 0;
+	}
+
+	// Rollup totals shared by the top-endpoints and status cards.
+	const endpointsTotal = $derived(listTotal(tops.endpoints));
+	const se = $derived(statusEntries(summary?.requests_by_status));
+	const statusTotal = $derived(se.reduce((acc, [, n]) => acc + n, 0));
 </script>
 
 <div class="page">
 	<div class="page-header">
 		<h1>Stats</h1>
 		<div class="page-actions">
-			<button class="btn btn-sm" onclick={exportCsv} disabled={loading}>Export CSV</button>
+			<button class="btn btn-sm" onclick={() => exportFile('csv')} disabled={loading}>Export CSV</button>
+			<button class="btn btn-sm" onclick={() => exportFile('json')} disabled={loading}>Export JSON</button>
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}
 				Refresh
@@ -175,201 +320,378 @@
 		</div>
 	</div>
 
-	<ApiErrorBanner {error} onDismiss={() => (error = null)} />
-
-	<div class="rangebar">
-		<div class="seg">
-			{#each ['24h', '7d', '30d', '90d'] as r (r)}
-				<button class="seg-btn" class:active={range === r} onclick={() => ((range = r as RangeKey), load())}>{r}</button>
-			{/each}
-			<button class="seg-btn" class:active={range === 'custom'} onclick={() => (range = 'custom')}>custom</button>
-		</div>
-		{#if range === 'custom'}
-			<span class="range-fields">
-				<input class="input" type="datetime-local" bind:value={fromInput} aria-label="From" />
-				<span class="muted">→</span>
-				<input class="input" type="datetime-local" bind:value={toInput} aria-label="To" />
-				<button class="btn btn-sm" onclick={load}>Apply</button>
-			</span>
-		{/if}
-		{#if rangeText}<span class="muted range-note mono">{rangeText}</span>{/if}
-	</div>
-
-	{#if summary}
-		<div class="cards">
-			<div class="card stat">
-				<div class="k">Requests</div>
-				<div class="v mono">{summary.total_requests ?? 0}</div>
-			</div>
-			<div class="card stat">
-				<div class="k">Errors</div>
-				<div class="v mono">
-					{summary.total_errors ?? 0}
-					{#if summary.error_rate != null}<span class="muted sub">({(summary.error_rate * 100).toFixed(2)}%)</span>{/if}
-				</div>
-			</div>
-			<div class="card stat">
-				<div class="k">Avg latency</div>
-				<div class="v mono">{summary.avg_latency_ms != null ? `${summary.avg_latency_ms.toFixed(1)} ms` : '—'}</div>
-			</div>
-			<div class="card stat">
-				<div class="k">p95 latency</div>
-				<div class="v mono">{summary.p95_latency_ms != null ? `${summary.p95_latency_ms} ms` : '—'}</div>
-			</div>
-			<div class="card stat">
-				<div class="k">Unique clients</div>
-				<div class="v mono">{summary.unique_clients ?? 0}</div>
-			</div>
-			<div class="card stat">
-				<div class="k">User agents</div>
-				<div class="v mono">{summary.unique_user_agents ?? 0}</div>
-			</div>
-		</div>
+	{#if !statsDisabled}
+		<ApiErrorBanner {error} onDismiss={() => (error = null)} />
 	{/if}
 
-	{#if timeseries.length > 0}
+	{#if statsDisabled}
 		<div class="card">
-			<div class="card-head">
-				<h2>Requests over time</h2>
-				<div class="seg">
-					{#each ['hour', 'day', 'week'] as iv (iv)}
-						<button class="seg-btn" class:active={interval === iv} onclick={() => ((interval = iv as typeof interval), load())}>{iv}</button>
-					{/each}
-				</div>
+			<h2>Statistics not enabled</h2>
+			<p class="muted">
+				Traffic metrics are not available on this instance. Add
+				<code class="mono">stats: enabled: true</code> to the instance's config
+				(<code class="mono">lighthouse/config.yaml</code>) and restart to enable them.
+			</p>
+		</div>
+	{:else}
+		<div class="rangebar">
+			<div class="seg">
+				{#if range !== 'custom'}
+					<button class="seg-btn" aria-label="Earlier" title="Step back by one {range} window" onclick={() => shiftWindow(1)}>‹</button>
+				{/if}
+				{#each ['1h', '24h', '7d', '30d', '90d'] as r (r)}
+					<button class="seg-btn" class:active={range === r} onclick={() => setRange(r as RangeKey)}>{r}</button>
+				{/each}
+				<button class="seg-btn" class:active={range === 'custom'} onclick={() => (range = 'custom')}>custom</button>
+				{#if range !== 'custom'}
+					<button
+						class="seg-btn"
+						aria-label="Later"
+						title="Step forward by one {range} window"
+						disabled={windowBack === 0}
+						onclick={() => shiftWindow(-1)}
+					>›</button>
+				{/if}
 			</div>
-			{#if tsMax > 0}
-				<div class="plot">
-					<div class="yaxis" aria-hidden="true">
-						{#each yTicks as t (t.pct)}
-							<span class="ytick" style:top={`${t.top}px`}>{t.label}</span>
-						{/each}
+			{#if range !== 'custom'}
+				<button
+					class="seg-btn aligned"
+					class:active={aligned}
+					title="Snap the window to period boundaries: 24h → since midnight, 7d/30d/90d → full days, 1h → since the full hour"
+					onclick={toggleAligned}
+				>aligned</button>
+			{/if}
+			{#if range === 'custom'}
+				<span class="range-fields">
+					<input class="input" type="datetime-local" bind:value={fromInput} aria-label="From" />
+					<span class="muted">→</span>
+					<input class="input" type="datetime-local" bind:value={toInput} aria-label="To" />
+					<button class="btn btn-sm" onclick={load}>Apply</button>
+				</span>
+			{/if}
+			{#if rangeText}<span class="muted range-note mono">{rangeText}</span>{/if}
+		</div>
+
+		{#if selectedEndpoint}
+			<!-- per-endpoint drill-down -->
+			<div class="drill">
+				<button class="btn btn-sm" onclick={() => (selectedEndpoint = null)}>← All endpoints</button>
+				<div class="drill-title">
+					<h2 class="mono wrap">{selectedEndpoint}</h2>
+					<p class="muted">Traffic for this endpoint only — daily data covers completed calendar days.</p>
+				</div>
+
+				<div class="cards">
+					<div class="card stat">
+						<div class="k">Requests</div>
+						<div class="v mono">{epTotal}</div>
 					</div>
-					<div class="scroll">
-						<div class="chart" style:height={`${150 + bandH}px`} bind:clientWidth={chartWidth}>
-							{#each timeseries as p (p.timestamp)}
-								<div class="col" title={`${fmtDateTime(p.timestamp)} · ${p.request_count} req${p.error_count ? ` · ${p.error_count} err` : ''}`}>
-									<div class="bar-wrap">
-										<div class="bar" style:height={`${Math.max(((p.request_count ?? 0) / tsMax) * 100, 1)}%`}></div>
-									</div>
-									<!-- band reserves label height and anchors the label at the bottom;
-									     .xlabel is absolute (out of flow) so it never widens the column -->
-									<div class="xtick" class:rot={dense} style:height={`${bandH}px`}>
-										<span class="xlabel" class:rot={dense}>{tickLabel(p, interval)}</span>
-									</div>
-								</div>
-							{/each}
-							<div class="grid" aria-hidden="true">
-								{#each yTicks as t (t.pct)}
-									<div class="hline" style:top={`${t.top}px`}></div>
-								{/each}
-							</div>
+					<div class="card stat">
+						<div class="k">Error rate</div>
+						<div class="v mono">
+							{(epRate * 100).toFixed(1)}%
+							{#if epErrors}<span class="muted sub">({epErrors} errors)</span>{/if}
+						</div>
+					</div>
+					<div class="card stat">
+						<div class="k">Avg / p95 latency</div>
+						<div class="v mono">
+							{#if endpointLatency}
+								{endpointLatency.avg_ms != null ? `${endpointLatency.avg_ms.toFixed(1)} ms` : '—'}
+								<span class="muted sub">p95: {endpointLatency.p95_ms ?? '—'} ms</span>
+							{:else}—{/if}
+						</div>
+					</div>
+					<div class="card stat">
+						<div class="k">p99 latency</div>
+						<div class="v mono">
+							{#if endpointLatency}
+								{endpointLatency.p99_ms ?? '—'} ms
+								{#if endpointLatency.max_ms != null}<span class="muted sub">max: {endpointLatency.max_ms} ms</span>{/if}
+							{:else}—{/if}
 						</div>
 					</div>
 				</div>
-			{:else}
-				<p class="muted">No requests in range.</p>
-			{/if}
-		</div>
-	{/if}
 
-	<div class="grid2">
-		{#each TOP_SECTIONS as sec (sec.key)}
-			<div class="card">
-				<h2>{sec.title}</h2>
-				{#if (tops[sec.key] ?? []).length}
-					<table class="data">
-						<tbody>
-							{#each tops[sec.key] ?? [] as e, i (e.value)}
-								<tr>
-									<td class="num muted">{i + 1}</td>
-									<td class="mono wrap">{e.value}</td>
-									<td class="num mono">{e.count}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				{:else}
-					<p class="muted">No data in range.</p>
-				{/if}
-			</div>
-		{/each}
-	</div>
+				<div class="card" class:stale={endpointLoading}>
+					<div class="card-head"><h2>Requests over time</h2></div>
+					{#if endpointLoading && endpointTimeseries.length === 0}
+						<p class="muted"><span class="spinner"></span> Loading…</p>
+					{:else if endpointTimeseries.length > 0}
+						<TimeSeriesChart points={endpointTimeseries} interval={interval} />
+					{:else}
+						<p class="muted">No requests in range.</p>
+					{/if}
+				</div>
 
-	{#if latency}
-		<div class="card">
-			<h2>Latency percentiles</h2>
-			<table class="data">
-				<tbody>
-					<tr><td class="muted">p50</td><td class="num mono">{latency.p50_ms ?? '—'} ms</td></tr>
-					<tr><td class="muted">p75</td><td class="num mono">{latency.p75_ms ?? '—'} ms</td></tr>
-					<tr><td class="muted">p90</td><td class="num mono">{latency.p90_ms ?? '—'} ms</td></tr>
-					<tr><td class="muted">p95</td><td class="num mono">{latency.p95_ms ?? '—'} ms</td></tr>
-					<tr><td class="muted">p99</td><td class="num mono">{latency.p99_ms ?? '—'} ms</td></tr>
-					<tr><td class="muted">avg</td><td class="num mono">{latency.avg_ms != null ? `${latency.avg_ms.toFixed(1)} ms` : '—'}</td></tr>
-					<tr><td class="muted">min</td><td class="num mono">{latency.min_ms ?? '—'} ms</td></tr>
-					<tr><td class="muted">max</td><td class="num mono">{latency.max_ms ?? '—'} ms</td></tr>
-				</tbody>
-			</table>
-		</div>
-	{/if}
-
-	{#if summary && (Object.keys(summary.requests_by_status ?? {}).length || Object.keys(summary.requests_by_endpoint ?? {}).length)}
-		<div class="grid2">
-			{#if Object.keys(summary.requests_by_status ?? {}).length}
 				<div class="card">
 					<h2>Requests by status</h2>
-					<table class="data">
-						<tbody>
-							{#each Object.entries(summary.requests_by_status ?? {}) as [code, n] (code)}
-								<tr>
-									<td class="mono">{code}</td>
-									<td class="num mono">{n}</td>
-								</tr>
+					{#if epByStatus.length > 0}
+						<div class="stack" role="img" aria-label="Requests by status">
+							{#each epByStatus as [code, n] (code)}
+								<div
+									class="stack-seg {statusTier(code)}"
+									style:width={`${(n / epTotal) * 100}%`}
+									title={`HTTP ${code}: ${n}`}
+								></div>
 							{/each}
-						</tbody>
-					</table>
-				</div>
-			{/if}
-			{#if Object.keys(summary.requests_by_endpoint ?? {}).length}
-				<div class="card">
-					<h2>Requests by endpoint</h2>
-					<table class="data">
-						<tbody>
-							{#each Object.entries(summary.requests_by_endpoint ?? {}) as [ep, n] (ep)}
-								<tr>
-									<td class="mono wrap">{ep}</td>
-									<td class="num mono">{n}</td>
-								</tr>
+						</div>
+						<div class="legend">
+							{#each epByStatus as [code, n] (code)}
+								<span class="legend-item">
+									<span class="dot {statusTier(code)}"></span>
+									<span class="mono">HTTP {code}</span>
+									<span class="num muted">{n} · {epTotal > 0 ? ((n / epTotal) * 100).toFixed(0) : 0}%</span>
+								</span>
 							{/each}
-						</tbody>
-					</table>
+						</div>
+					{:else}
+						<p class="muted">No data in range.</p>
+					{/if}
 				</div>
-			{/if}
-		</div>
-	{/if}
 
-	{#if daily.length}
-		<div class="card">
-			<h2>Daily aggregates</h2>
-			<div class="table-scroll">
-				<table class="data">
-					<thead>
-						<tr><th>Date</th><th>Endpoint</th><th>Status</th><th class="num">Requests</th><th class="num">Errors</th></tr>
-					</thead>
-					<tbody>
-						{#each daily as d (d.id ?? `${d.date}/${d.endpoint}/${d.status_code}`)}
-							<tr>
-								<td class="mono">{d.date}</td>
-								<td class="mono wrap">{d.endpoint ?? '—'}</td>
-								<td class="num mono">{d.status_code ?? '—'}</td>
-								<td class="num mono">{d.request_count ?? 0}</td>
-								<td class="num mono">{d.error_count ?? 0}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
+				<div class="card">
+					<h2>Top query parameters</h2>
+					{#if endpointParams.length}
+						<table class="data">
+							<tbody>
+								{#each endpointParams as e (e.value)}
+									<tr>
+										<td class="mono wrap">{e.value}</td>
+										<td class="num mono">{e.count}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					{:else}
+						<p class="muted">No query parameter data for this endpoint in this period.</p>
+					{/if}
+				</div>
 			</div>
-		</div>
+		{:else}
+			<!-- overview -->
+			{#if summary}
+				<div class="cards">
+					<div class="card stat">
+						<div class="k">Requests</div>
+						<div class="v mono">{summary.total_requests ?? 0}</div>
+					</div>
+					<div class="card stat">
+						<div class="k">Errors</div>
+						<div class="v mono">
+							{summary.total_errors ?? 0}
+							{#if summary.error_rate != null}<span class="muted sub">({(summary.error_rate * 100).toFixed(2)}%)</span>{/if}
+						</div>
+					</div>
+					<div class="card stat">
+						<div class="k">Avg latency</div>
+						<div class="v mono">{summary.avg_latency_ms != null ? `${summary.avg_latency_ms.toFixed(1)} ms` : '—'}</div>
+					</div>
+					<div class="card stat">
+						<div class="k">p95 latency</div>
+						<div class="v mono">{summary.p95_latency_ms != null ? `${summary.p95_latency_ms} ms` : '—'}</div>
+					</div>
+					<div class="card stat">
+						<div class="k">Unique clients</div>
+						<div class="v mono">{summary.unique_clients ?? 0}</div>
+					</div>
+					<div class="card stat">
+						<div class="k">User agents</div>
+						<div class="v mono">{summary.unique_user_agents ?? 0}</div>
+					</div>
+				</div>
+			{/if}
+
+			{#if timeseries.length > 0}
+				<div class="card" class:stale={refreshing}>
+					<div class="card-head">
+						<h2>Requests over time</h2>
+						<div class="seg">
+							{#each ['minute', 'hour', 'day', 'week'] as iv (iv)}
+								<button class="seg-btn" class:active={interval === iv} onclick={() => setIntervalKey(iv as IntervalKey)}>{iv}</button>
+							{/each}
+						</div>
+					</div>
+					<TimeSeriesChart points={timeseries} interval={interval} />
+				</div>
+			{/if}
+
+			{#if (tops.endpoints ?? []).length}
+				<div class="card">
+					<div class="card-head"><h2>Top endpoints</h2></div>
+					<div class="topflex">
+						<div class="topflex-main">
+							<p class="hint">Click a row for that endpoint's detail view.</p>
+							<table class="data">
+								<tbody>
+									{#each tops.endpoints ?? [] as e, i (e.value)}
+										<tr
+											class="row-link"
+											tabindex="0"
+											role="button"
+											onclick={() => { selectedEndpoint = e.value ?? null; load(); }}
+											onkeydown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectedEndpoint = e.value ?? null; load(); } }}
+										>
+											<td class="mono wrap"><i class="dot rowdot" style:background={donutColor(i)}></i>{e.value}</td>
+											<td class="num mono">{e.count}</td>
+											<td class="num muted">{sharePct(e, endpointsTotal)}%</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+						<Donut items={tops.endpoints ?? []} />
+					</div>
+				</div>
+			{/if}
+
+			<div class="grid2">
+				{#each TOP_SECTIONS as sec (sec.key)}
+					<div class="card">
+						<h2>{sec.title}</h2>
+						{#if (tops[sec.key] ?? []).length}
+							{@const total = listTotal(tops[sec.key] ?? [])}
+							<div class="topflex">
+								<div class="topflex-main">
+									<table class="data">
+										<tbody>
+											{#each tops[sec.key] ?? [] as e, i (e.value)}
+												<tr>
+													<td class="mono wrap"><i class="dot rowdot" style:background={donutColor(i)}></i>{e.value}</td>
+													<td class="num mono">{e.count}</td>
+													<td class="num muted">{sharePct(e, total)}%</td>
+												</tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+								<Donut items={tops[sec.key] ?? []} />
+							</div>
+						{:else}
+							<p class="muted">No data in range.</p>
+						{/if}
+					</div>
+				{/each}
+			</div>
+
+			{#if latency}
+				<div class="card">
+					<h2>Latency percentiles</h2>
+					<table class="data">
+						<tbody>
+							<tr><td class="muted">p50</td><td class="num mono">{latency.p50_ms ?? '—'} ms</td></tr>
+							<tr><td class="muted">p75</td><td class="num mono">{latency.p75_ms ?? '—'} ms</td></tr>
+							<tr><td class="muted">p90</td><td class="num mono">{latency.p90_ms ?? '—'} ms</td></tr>
+							<tr><td class="muted">p95</td><td class="num mono">{latency.p95_ms ?? '—'} ms</td></tr>
+							<tr><td class="muted">p99</td><td class="num mono">{latency.p99_ms ?? '—'} ms</td></tr>
+							<tr><td class="muted">avg</td><td class="num mono">{latency.avg_ms != null ? `${latency.avg_ms.toFixed(1)} ms` : '—'}</td></tr>
+							<tr><td class="muted">min</td><td class="num mono">{latency.min_ms ?? '—'} ms</td></tr>
+							<tr><td class="muted">max</td><td class="num mono">{latency.max_ms ?? '—'} ms</td></tr>
+						</tbody>
+					</table>
+				</div>
+			{/if}
+
+			{#if summary && (se.length || Object.keys(summary.requests_by_endpoint ?? {}).length)}
+				<div class="grid2">
+					{#if se.length}
+						<div class="card">
+							<h2>Requests by status</h2>
+							{#if statusTotal > 0}
+								<div class="stack" role="img" aria-label="Requests by status">
+									{#each se as [code, n] (code)}
+										<div
+											class="stack-seg {statusTier(code)}"
+											style:width={`${(n / statusTotal) * 100}%`}
+											title={`HTTP ${code}: ${n}`}
+										></div>
+									{/each}
+								</div>
+								<div class="legend">
+									{#each se as [code, n] (code)}
+										<span class="legend-item">
+											<span class="dot {statusTier(code)}"></span>
+											<span class="mono">HTTP {code}</span>
+											<span class="num muted">{n} · {((n / statusTotal) * 100).toFixed(0)}%</span>
+										</span>
+									{/each}
+								</div>
+							{:else}
+								<p class="muted">No data in range.</p>
+							{/if}
+						</div>
+					{/if}
+					{#if Object.keys(summary.requests_by_endpoint ?? {}).length}
+						<div class="card">
+							<h2>Requests by endpoint</h2>
+							<table class="data">
+								<tbody>
+									{#each Object.entries(summary.requests_by_endpoint ?? {}) as [ep, n] (ep)}
+										<tr>
+											<td class="mono wrap">{ep}</td>
+											<td class="num mono">{n}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#if dailyTotals.length}
+				<div class="card">
+					<h2>Daily breakdown</h2>
+					<div class="table-scroll">
+						<table class="data">
+							<thead>
+								<tr><th>Date</th><th class="num">Requests</th><th class="num">Errors</th><th>Top endpoint</th></tr>
+							</thead>
+							<tbody>
+								{#each dailyTotals as d (d.date)}
+									{@const open = expandedDate === d.date}
+									<tr
+										class="row-link"
+										tabindex="0"
+										role="button"
+										aria-expanded={open}
+										onclick={() => (expandedDate = open ? null : (d.date ?? null))}
+										onkeydown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); expandedDate = open ? null : (d.date ?? null); } }}
+									>
+										<td class="mono"><span class="caret" class:open={open}>▸</span>{d.date}</td>
+										<td class="num mono">{d.requests}</td>
+										<td class="num mono"><span class={d.errors > 0 ? 'err-txt' : 'muted'}>{d.errors}</span></td>
+										<td class="mono wrap">{d.topEndpoint || '—'}</td>
+									</tr>
+									{#if open}
+										<tr class="p0">
+											<td colspan="4" class="p0">
+												<table class="data sub-table">
+													<thead>
+														<tr><th>Endpoint</th><th>Status</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Avg latency</th></tr>
+													</thead>
+													<tbody>
+														{#each [...d.rows].sort((a, b) => (b.request_count ?? 0) - (a.request_count ?? 0)) as r (`${r.endpoint}/${r.status_code}`)}
+															<tr>
+																<td class="mono wrap">{r.endpoint}</td>
+																<td class="mono"><span class={r.error_count ? 'err-txt' : 'muted'}>{r.status_code}</span></td>
+																<td class="num mono">{r.request_count ?? 0}</td>
+																<td class="num mono">{r.error_count ?? 0}</td>
+																<td class="num mono">{r.duration_avg_ms != null ? `${r.duration_avg_ms} ms` : '—'}</td>
+															</tr>
+														{/each}
+													</tbody>
+												</table>
+											</td>
+										</tr>
+									{/if}
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			{/if}
+		{/if}
 	{/if}
 </div>
 
@@ -400,6 +722,18 @@
 		background: var(--accent-dim);
 		color: color-mix(in srgb, var(--accent) 45%, white);
 	}
+	.seg-btn:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
+	/* the aligned toggle sits outside the segmented group, so it needs its own frame */
+	.seg-btn.aligned {
+		border: 1px solid var(--border);
+		border-radius: var(--r);
+	}
+	.seg-btn.aligned.active {
+		border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+	}
 	.range-fields {
 		display: inline-flex;
 		align-items: center;
@@ -411,6 +745,7 @@
 	.range-note {
 		font-size: 12px;
 	}
+
 	.cards {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -433,6 +768,7 @@
 		font-size: 12px;
 		font-weight: 400;
 	}
+
 	.grid2 {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -446,109 +782,115 @@
 		gap: var(--sp-3);
 		flex-wrap: wrap;
 	}
-	.plot {
+
+	/* background refresh keeps old data on screen, dimmed instead of flashing */
+	.stale {
+		opacity: 0.5;
+		transition: opacity 150ms;
+	}
+
+	/* clickable rows */
+	.row-link {
+		cursor: pointer;
+	}
+	.row-link:hover td {
+		background: color-mix(in srgb, var(--accent) 8%, transparent);
+	}
+	.row-link:focus-visible td {
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
+	}
+	.caret {
+		display: inline-block;
+		width: 12px;
+		transition: transform 120ms;
+	}
+	.caret.open {
+		transform: rotate(90deg);
+	}
+	.err-txt {
+		color: var(--error);
+	}
+	.p0 {
+		padding: 0 !important;
+	}
+	.hint {
+		font-size: 12px;
+		color: var(--muted);
+		margin: 0 0 var(--sp-2);
+	}
+
+	/* top-list layout: table + donut side by side */
+	.topflex {
 		display: flex;
 		align-items: flex-start;
-		margin-top: var(--sp-3);
+		gap: var(--sp-4);
 	}
-	.yaxis {
-		position: relative;
-		width: 42px;
-		height: 150px; /* bar area = chart height (180) minus the 30px label band */
-		flex: none;
-	}
-	.ytick {
-		position: absolute;
-		right: 8px;
-		transform: translateY(-50%);
-		font-size: 9px;
-		font-family: var(--mono);
-		color: var(--muted);
-	}
-	.scroll {
-		position: relative;
+	.topflex-main {
 		flex: 1;
 		min-width: 0;
-		overflow-x: auto;
+		overflow: hidden; /* long values (e.g. query params) wrap instead of spilling into the donut */
 	}
-	.chart {
-		position: relative;
+	.topflex-main table {
+		width: 100%;
+	}
+	.rowdot {
+		margin-right: 7px;
+		vertical-align: middle;
+	}
+
+	/* stacked status bar + legend */
+	.stack {
 		display: flex;
-		gap: 4px;
-		width: max-content;
-		min-width: 100%;
+		align-items: stretch;
+		height: 14px;
+		border-radius: 7px;
+		overflow: hidden;
+		gap: 2px;
+		margin: var(--sp-2) 0 var(--sp-3);
 	}
-	/* horizontal gridlines span the full content width and scroll with the bars */
-	.grid {
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 0;
-		height: 150px;
-		pointer-events: none;
-		z-index: 0;
-	}
-	.hline {
-		position: absolute;
-		left: 0;
-		right: 0;
-		border-top: 1px solid var(--border);
-	}
-	.col {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		flex: 1 0 32px; /* grow to fill when few bars; never shrink below 32px */
-		min-width: 0;
+	.stack-seg {
 		height: 100%;
+		min-width: 2px;
 	}
-	.bar-wrap {
-		flex: 1;
-		width: 100%;
+	.s2xx { background: var(--success); }
+	.s3xx { background: var(--accent); }
+	.s4xx { background: var(--warning); }
+	.s5xx { background: var(--error); }
+	.legend {
 		display: flex;
-		align-items: flex-end;
+		flex-wrap: wrap;
+		gap: 6px 18px;
 	}
-	.bar {
-		width: 100%;
-		background: var(--accent);
-		opacity: 0.85;
-		border-radius: 2px 2px 0 0;
-		min-height: 1px;
+	.legend-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 12px;
 	}
-	/* Band: reserves the label height below the bars, stretches the full column
-	   width, and is the positioning context for the label (which stays out of
-	   flow so it never contributes to column width). Height comes from the
-	   inline style (bandH) so it tracks the label content. */
-	.xtick {
-		position: relative;
-		align-self: stretch;
-	}
-	/* Label: absolutely positioned (out of flow) and centered on the column. */
-	.xlabel {
-		position: absolute;
-		left: 50%;
-		top: 8px;
-		transform: translateX(-50%);
-		font-size: 11px;
-		line-height: 1;
+	.legend-item .num {
 		color: var(--muted);
-		white-space: nowrap;
-		text-align: center;
-		pointer-events: none;
 	}
-	.xlabel.rot {
-		top: 5px;
-		writing-mode: vertical-rl;
-		text-orientation: sideways;
-		transform: translateX(-50%) rotate(180deg);
-		line-height: 1.05;
+	.dot {
+		display: inline-block;
+		width: 9px;
+		height: 9px;
+		border-radius: 2px;
 	}
-	.wrap {
-		word-break: break-all;
+
+	/* drill-down */
+	.drill-title {
+		margin: var(--sp-3) 0;
 	}
-	.table-scroll {
-		overflow-x: auto;
+	.drill-title h2 {
+		margin: 0 0 var(--sp-1);
+	}
+	.drill-title p {
+		margin: 0;
+		font-size: 13px;
+	}
+
+	.sub-table thead th {
+		background: var(--surface-2);
 	}
 </style>

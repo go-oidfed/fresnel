@@ -61,7 +61,21 @@ const STATS_ENDPOINTS = ['fetch', 'list', 'resolve', 'entity-configuration', 'tr
 const STATS_CLIENTS = ['203.0.113.7', '198.51.100.23', '192.0.2.88', '2001:db8::1', '203.0.113.99', '198.51.100.5'];
 const STATS_COUNTRIES = ['DE', 'US', 'NL', 'FR', 'GB', 'JP'];
 const STATS_UAS = ['curl/8.5.0', 'oidc-federation-client/1.2', 'Go-http-client/1.1', 'Mozilla/5.0 (compatible)', 'Python-urllib/3.12'];
+const STATS_PARAMS = ['scope', 'client_id', 'response_type', 'redirect_uri', 'code_challenge_method', 'acr_values'];
 const STATS_LATENCY = { p50_ms: 28, p75_ms: 92, p90_ms: 170, p95_ms: 214, p99_ms: 486, avg_ms: 41.7, min_ms: 2, max_ms: 1240 };
+
+// Per-endpoint latency: scale roughly with the endpoint's weight so the
+// drill-down view isn't identical to the instance-wide numbers.
+const latencyFor = (endpoint) => {
+	if (!endpoint) return STATS_LATENCY;
+	const i = STATS_ENDPOINTS.indexOf(endpoint);
+	const f = 0.5 + (i === -1 ? 0.4 : i * 0.18);
+	return {
+		p50_ms: Math.round(28 * f), p75_ms: Math.round(92 * f), p90_ms: Math.round(170 * f),
+		p95_ms: Math.round(214 * f), p99_ms: Math.round(486 * f), avg_ms: +(41.7 * f).toFixed(1),
+		min_ms: 2, max_ms: Math.round(1240 * f)
+	};
+};
 
 function statsRange(q) {
 	const nowMs = Date.now();
@@ -111,15 +125,19 @@ function topEntries(values, fromMs, toMs, limit) {
 	return values.map((v, i) => ({ value: v, count: Math.max(base - i * 7, 3) })).slice(0, limit);
 }
 
-function statsTimeseries(fromMs, toMs, interval) {
-	const stepMs = interval === 'day' ? 86400e3 : interval === 'week' ? 7 * 86400e3 : 3600e3;
+function statsTimeseries(fromMs, toMs, interval, endpoint) {
+	const stepMs = interval === 'minute' ? 60e3 : interval === 'day' ? 86400e3 : interval === 'week' ? 7 * 86400e3 : 3600e3;
+	// Scope the volume to a single endpoint when requested (drill-down view).
+	const wf = endpoint ? 0.4 + Math.max(STATS_ENDPOINTS.indexOf(endpoint), 0) * 0.12 : 1;
 	const pts = [];
 	for (let t = fromMs; t <= toMs; t += stepMs) {
 		const k = Math.floor(t / 3600e3);
 		pts.push({
 			timestamp: new Date(t).toISOString(),
-			request_count: 60 + ((k * 37) % 480),
-			error_count: (k * 13) % 9,
+			request_count: Math.max(Math.floor((60 + ((k * 37) % 480)) * wf), 1),
+			// A small, always-present error rate so the error series is visible
+			// across any window (real traffic usually has some failures).
+			error_count: Math.max(Math.floor((60 + ((k * 37) % 480)) * wf * 0.02), 1),
 			avg_latency_ms: 25 + ((k * 7) % 60)
 		});
 	}
@@ -132,15 +150,23 @@ function statsDaily(fromMs, toMs) {
 		const iso = new Date(t).toISOString();
 		const k = Math.floor(t / 86400e3);
 		STATS_ENDPOINTS.forEach((e, i) => {
+			const status_code = k % 19 === 0 ? 404 : k % 23 === 0 ? 500 : 200;
+			const req = ((k * (i + 3) * 11) % 900) + 50;
 			rows.push({
 				id: rows.length + 1,
 				created_at: iso,
 				updated_at: iso,
 				date: iso.slice(0, 10),
 				endpoint: e,
-				status_code: 200,
-				request_count: ((k * (i + 3) * 11) % 900) + 50,
-				error_count: (k * (i + 1)) % 5
+				status_code,
+				request_count: req,
+				error_count: status_code === 200 ? 0 : Math.floor(req * 0.12),
+				duration_p50_ms: 20 + ((i * 7 + k) % 40),
+				duration_p95_ms: 60 + ((i * 9 + k * 2) % 120),
+				duration_p99_ms: 120 + ((i * 11 + k * 3) % 240),
+				duration_avg_ms: 30 + ((i * 6 + k) % 60),
+				duration_min_ms: 2,
+				duration_max_ms: 400 + ((i * 31 + k * 5) % 900)
 			});
 		});
 	}
@@ -393,18 +419,22 @@ const server = http.createServer(async (req, res) => {
 			const [f, t] = statsRange(q);
 			const limit = Math.min(Math.max(Number(q.limit) || 10, 1), 100);
 			const key = topHit[1];
-			const src = key === 'endpoints' ? STATS_ENDPOINTS : key === 'clients' ? STATS_CLIENTS : key === 'countries' ? STATS_COUNTRIES : STATS_UAS;
+			const src =
+				key === 'endpoints' ? STATS_ENDPOINTS :
+				key === 'clients' ? STATS_CLIENTS :
+				key === 'countries' ? STATS_COUNTRIES :
+				key === 'params' ? STATS_PARAMS : STATS_UAS;
 			const field = key === 'user-agents' ? 'user_agents' : key;
 			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), limit, [field]: topEntries(src, f, t, limit) });
 		}
 		if (rp === '/stats/timeseries' && m === 'GET') {
 			const [f, t] = statsRange(q);
-			const interval = q.interval === 'day' || q.interval === 'week' ? q.interval : 'hour';
-			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), interval, timeseries: statsTimeseries(f, t, interval) });
+			const interval = ['minute', 'day', 'week'].includes(q.interval) ? q.interval : 'hour';
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), interval, timeseries: statsTimeseries(f, t, interval, q.endpoint) });
 		}
 		if (rp === '/stats/latency' && m === 'GET') {
 			const [f, t] = statsRange(q);
-			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), latency: STATS_LATENCY });
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), latency: latencyFor(q.endpoint) });
 		}
 		if (rp === '/stats/daily' && m === 'GET') {
 			const [f, t] = statsRange(q);
