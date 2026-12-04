@@ -76,13 +76,8 @@
 
 	// Daily-rollup expander.
 	let expandedDate = $state<string | null>(null);
-
-	const TOP_SECTIONS: { key: string; title: string }[] = [
-		{ key: 'params', title: 'Top query parameters' },
-		{ key: 'clients', title: 'Top client IPs' },
-		{ key: 'countries', title: 'Top countries' },
-		{ key: 'user-agents', title: 'Top user agents' }
-	];
+	// Top-endpoints card: whether it shows every endpoint instead of the top-N.
+	let endpointsExpanded = $state(false);
 
 	function toIso(v: string): string {
 		return v ? new Date(v).toISOString() : '';
@@ -305,9 +300,53 @@
 	const endpointsTotal = $derived(listTotal(tops.endpoints));
 	const se = $derived(statusEntries(summary?.requests_by_status));
 	const statusTotal = $derived(se.reduce((acc, [, n]) => acc + n, 0));
+	// All endpoints from the summary map (sorted), backing the expand-all view
+	// that merges with the top-N list.
+	const allEndpoints = $derived(
+		Object.entries(summary?.requests_by_endpoint ?? {})
+			.map(([value, count]) => ({ value, count }))
+			.sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
+	);
+	const allEndpointsTotal = $derived(listTotal(allEndpoints));
+	const latencyPairs = $derived<[string, number | undefined][]>(
+		latency
+			? [
+					['p50', latency.p50_ms], ['p75', latency.p75_ms], ['p90', latency.p90_ms],
+					['p95', latency.p95_ms], ['p99', latency.p99_ms], ['avg', latency.avg_ms],
+					['min', latency.min_ms], ['max', latency.max_ms]
+				]
+			: []
+	);
 </script>
 
 <div class="page">
+	{#snippet topCard(key: string, title: string)}
+		<div class="card">
+			<h2>{title}</h2>
+			{#if (tops[key] ?? []).length}
+				{@const total = listTotal(tops[key] ?? [])}
+				<div class="topflex">
+					<div class="topflex-main">
+						<table class="data">
+							<tbody>
+								{#each tops[key] ?? [] as e, i (e.value)}
+									<tr>
+										<td class="mono wrap"><i class="dot rowdot" style:background={donutColor(i)}></i>{e.value}</td>
+										<td class="num mono">{e.count}</td>
+										<td class="num muted">{sharePct(e, total)}%</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+					<Donut items={tops[key] ?? []} />
+				</div>
+			{:else}
+				<p class="muted">No data in range.</p>
+			{/if}
+		</div>
+	{/snippet}
+
 	<div class="page-header">
 		<h1>Stats</h1>
 		<div class="page-actions">
@@ -516,15 +555,64 @@
 				</div>
 			{/if}
 
-			{#if (tops.endpoints ?? []).length}
+			{#if se.length}
 				<div class="card">
-					<div class="card-head"><h2>Top endpoints</h2></div>
+					<h2>Requests by status</h2>
+					{#if statusTotal > 0}
+						<div class="stack" role="img" aria-label="Requests by status">
+							{#each se as [code, n] (code)}
+								<div
+									class="stack-seg {statusTier(code)}"
+									style:width={`${(n / statusTotal) * 100}%`}
+									title={`HTTP ${code}: ${n}`}
+								></div>
+							{/each}
+						</div>
+						<div class="legend">
+							{#each se as [code, n] (code)}
+								<span class="legend-item">
+									<span class="dot {statusTier(code)}"></span>
+									<span class="mono">HTTP {code}</span>
+									<span class="num muted">{n} · {((n / statusTotal) * 100).toFixed(0)}%</span>
+								</span>
+							{/each}
+						</div>
+					{:else}
+						<p class="muted">No data in range.</p>
+					{/if}
+				</div>
+			{/if}
+
+			{#if latency}
+				<div class="card">
+					<h2>Latency percentiles</h2>
+					<div class="latchips">
+						{#each latencyPairs as [k, v] (k)}
+							<span class="latchip">
+								<span class="lat-k">{k}</span>
+								<span class="lat-v mono">{v == null ? '—' : `${Number.isInteger(v) ? v : v.toFixed(1)} ms`}</span>
+							</span>
+						{/each}
+					</div>
+				</div>
+			{/if}
+
+			{#if (tops.endpoints ?? []).length || allEndpoints.length}
+				<div class="card">
+					<div class="card-head">
+						<h2>Top endpoints</h2>
+						{#if allEndpoints.length > (tops.endpoints ?? []).length}
+							<button class="btn btn-sm" onclick={() => (endpointsExpanded = !endpointsExpanded)}>
+								{endpointsExpanded ? 'Show top 10' : `Show all (${allEndpoints.length})`}
+							</button>
+						{/if}
+					</div>
 					<div class="topflex">
 						<div class="topflex-main">
 							<p class="hint">Click a row for that endpoint's detail view.</p>
 							<table class="data">
 								<tbody>
-									{#each tops.endpoints ?? [] as e, i (e.value)}
+									{#each (endpointsExpanded ? allEndpoints : (tops.endpoints ?? [])) as e, i (e.value)}
 										<tr
 											class="row-link"
 											tabindex="0"
@@ -534,110 +622,24 @@
 										>
 											<td class="mono wrap"><i class="dot rowdot" style:background={donutColor(i)}></i>{e.value}</td>
 											<td class="num mono">{e.count}</td>
-											<td class="num muted">{sharePct(e, endpointsTotal)}%</td>
+											<td class="num muted">{sharePct(e, endpointsExpanded ? allEndpointsTotal : endpointsTotal)}%</td>
 										</tr>
 									{/each}
 								</tbody>
 							</table>
 						</div>
-						<Donut items={tops.endpoints ?? []} />
+						<Donut items={endpointsExpanded ? allEndpoints : (tops.endpoints ?? [])} />
 					</div>
 				</div>
 			{/if}
 
-			<div class="grid2">
-				{#each TOP_SECTIONS as sec (sec.key)}
-					<div class="card">
-						<h2>{sec.title}</h2>
-						{#if (tops[sec.key] ?? []).length}
-							{@const total = listTotal(tops[sec.key] ?? [])}
-							<div class="topflex">
-								<div class="topflex-main">
-									<table class="data">
-										<tbody>
-											{#each tops[sec.key] ?? [] as e, i (e.value)}
-												<tr>
-													<td class="mono wrap"><i class="dot rowdot" style:background={donutColor(i)}></i>{e.value}</td>
-													<td class="num mono">{e.count}</td>
-													<td class="num muted">{sharePct(e, total)}%</td>
-												</tr>
-											{/each}
-										</tbody>
-									</table>
-								</div>
-								<Donut items={tops[sec.key] ?? []} />
-							</div>
-						{:else}
-							<p class="muted">No data in range.</p>
-						{/if}
-					</div>
-				{/each}
+			{@render topCard('params', 'Top query parameters')}
+
+			<div class="topgrid">
+				{@render topCard('clients', 'Top client IPs')}
+				{@render topCard('countries', 'Top countries')}
+				{@render topCard('user-agents', 'Top user agents')}
 			</div>
-
-			{#if latency}
-				<div class="card">
-					<h2>Latency percentiles</h2>
-					<table class="data">
-						<tbody>
-							<tr><td class="muted">p50</td><td class="num mono">{latency.p50_ms ?? '—'} ms</td></tr>
-							<tr><td class="muted">p75</td><td class="num mono">{latency.p75_ms ?? '—'} ms</td></tr>
-							<tr><td class="muted">p90</td><td class="num mono">{latency.p90_ms ?? '—'} ms</td></tr>
-							<tr><td class="muted">p95</td><td class="num mono">{latency.p95_ms ?? '—'} ms</td></tr>
-							<tr><td class="muted">p99</td><td class="num mono">{latency.p99_ms ?? '—'} ms</td></tr>
-							<tr><td class="muted">avg</td><td class="num mono">{latency.avg_ms != null ? `${latency.avg_ms.toFixed(1)} ms` : '—'}</td></tr>
-							<tr><td class="muted">min</td><td class="num mono">{latency.min_ms ?? '—'} ms</td></tr>
-							<tr><td class="muted">max</td><td class="num mono">{latency.max_ms ?? '—'} ms</td></tr>
-						</tbody>
-					</table>
-				</div>
-			{/if}
-
-			{#if summary && (se.length || Object.keys(summary.requests_by_endpoint ?? {}).length)}
-				<div class="grid2">
-					{#if se.length}
-						<div class="card">
-							<h2>Requests by status</h2>
-							{#if statusTotal > 0}
-								<div class="stack" role="img" aria-label="Requests by status">
-									{#each se as [code, n] (code)}
-										<div
-											class="stack-seg {statusTier(code)}"
-											style:width={`${(n / statusTotal) * 100}%`}
-											title={`HTTP ${code}: ${n}`}
-										></div>
-									{/each}
-								</div>
-								<div class="legend">
-									{#each se as [code, n] (code)}
-										<span class="legend-item">
-											<span class="dot {statusTier(code)}"></span>
-											<span class="mono">HTTP {code}</span>
-											<span class="num muted">{n} · {((n / statusTotal) * 100).toFixed(0)}%</span>
-										</span>
-									{/each}
-								</div>
-							{:else}
-								<p class="muted">No data in range.</p>
-							{/if}
-						</div>
-					{/if}
-					{#if Object.keys(summary.requests_by_endpoint ?? {}).length}
-						<div class="card">
-							<h2>Requests by endpoint</h2>
-							<table class="data">
-								<tbody>
-									{#each Object.entries(summary.requests_by_endpoint ?? {}) as [ep, n] (ep)}
-										<tr>
-											<td class="mono wrap">{ep}</td>
-											<td class="num mono">{n}</td>
-										</tr>
-									{/each}
-								</tbody>
-							</table>
-						</div>
-					{/if}
-				</div>
-			{/if}
 
 			{#if dailyTotals.length}
 				<div class="card">
@@ -769,9 +771,11 @@
 		font-weight: 400;
 	}
 
-	.grid2 {
+	/* one row of the small top lists: client IPs / countries / user agents */
+	.topgrid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+		grid-template-columns: repeat(3, 1fr);
+		align-items: start;
 		gap: var(--sp-3);
 		margin-bottom: var(--sp-3);
 	}
@@ -837,6 +841,32 @@
 	.rowdot {
 		margin-right: 7px;
 		vertical-align: middle;
+	}
+
+	/* compact latency percentiles */
+	.latchips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--sp-2);
+	}
+	.latchip {
+		flex: 1;
+		min-width: 90px;
+		border: 1px solid var(--border);
+		border-radius: var(--r-sm);
+		padding: 6px 10px;
+	}
+	.lat-k {
+		display: block;
+		font-size: 10px;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+		color: var(--muted);
+		margin-bottom: 2px;
+	}
+	.lat-v {
+		font-size: 14px;
+		font-weight: 600;
 	}
 
 	/* stacked status bar + legend */
