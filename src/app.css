@@ -85,7 +85,9 @@ pre,
 	display: flex;
 	flex-direction: column;
 	gap: var(--sp-4);
-	max-width: 1200px;
+	width: 100%;
+	max-width: 1660px;
+	margin: 0 auto; /* center the fixed-width column instead of hugging the left */
 }
 
 .page-header {

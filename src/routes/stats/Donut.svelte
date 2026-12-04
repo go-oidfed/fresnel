@@ -65,8 +65,8 @@
 
 <style>
 	.donut {
-		width: 104px;
-		height: 104px;
+		width: 150px;
+		height: 150px;
 		flex: none;
 	}
 	.ring {

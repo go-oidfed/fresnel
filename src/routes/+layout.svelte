@@ -131,6 +131,9 @@
 	.shell {
 		display: flex;
 		min-height: 100vh;
+		max-width: 1920px;
+		margin: 0 auto;
+		border-inline: 1px solid var(--border); /* frame the centered column incl. the sidebar */
 	}
 
 	.sidebar {
