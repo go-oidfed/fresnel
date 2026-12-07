@@ -104,6 +104,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Users</h1>
+		<p class="muted page-desc">Manage the admin users who can call the admin API and their privileges.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

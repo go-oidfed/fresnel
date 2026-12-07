@@ -253,6 +253,7 @@
 		<h1>
 			Subordinate <span class="mono">{details?.entity_id ?? id}</span>
 		</h1>
+		<p class="muted page-desc">Inspect and manage a single subordinate: status, keys, statements, and per-subordinate policies.</p>
 		<div class="page-actions">
 			{#if details}<StatusBadge status={details.status} />{/if}
 			<button class="btn btn-sm" onclick={load} disabled={loading}>

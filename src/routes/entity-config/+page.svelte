@@ -1,10 +1,31 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { apiFetch } from '$lib/api/client';
 	import { ApiError } from '$lib/api/errors';
 	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
 	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
 	import JsonBlock from '$lib/components/JsonBlock.svelte';
 	import type { EntityConfigurationConfig } from '$lib/api/types';
+
+	// Known JSON keys offered as autocomplete in the settings editor.
+	const EC_KEYS = [
+		'lifetime',
+		'additional_claims',
+		'crit',
+		'metadata',
+		'trust_marks',
+		'federation_entity',
+		'subject',
+		'organization_name',
+		'homepage_uri',
+		'logo_uri',
+		'contacts',
+		'authority_hints',
+		'openid_provider',
+		'relying_party',
+		'openid_credential_issuer',
+		'client_id'
+	];
 
 	let published = $state<unknown | null>(null);
 	let loading = $state(false);
@@ -31,11 +52,16 @@
 	async function resetConfig(): Promise<void> {
 		await apiFetch<void>('DELETE', '/entity-configuration/config');
 	}
+
+	onMount(() => {
+		loadPublished();
+	});
 </script>
 
 <div class="page">
 	<div class="page-header">
 		<h1>Entity Configuration</h1>
+		<p class="muted page-desc">Configure the settings used to build this entity's published configuration, and inspect the last published document.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={loadPublished} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}
@@ -53,6 +79,8 @@
 		load={loadConfig}
 		save={saveConfig}
 		remove={resetConfig}
+		suggestions={EC_KEYS}
+		onSaved={loadPublished}
 	/>
 
 	<div class="card">

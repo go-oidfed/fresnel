@@ -72,6 +72,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Trust Mark Types</h1>
+		<p class="muted page-desc">Define the trust mark types this federation recognizes.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

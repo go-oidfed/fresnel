@@ -20,6 +20,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Dashboard</h1>
+		<p class="muted page-desc">Overview of this instance — versions, feature support, and quick links to the admin surfaces.</p>
 		<div class="page-actions">
 			<a class="btn btn-sm" href="/about">Instance details</a>
 		</div>

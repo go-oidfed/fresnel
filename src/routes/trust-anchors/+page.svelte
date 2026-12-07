@@ -75,6 +75,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Trust Anchors</h1>
+		<p class="muted page-desc">Manage the trust anchors used to validate federation artifacts.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

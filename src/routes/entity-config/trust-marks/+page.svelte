@@ -84,6 +84,7 @@ onMount(() => {
 <div class="page">
 	<div class="page-header">
 		<h1>Entity Config · Trust Marks</h1>
+		<p class="muted page-desc">Choose which trust marks are published in this entity's configuration and how each one is sourced.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

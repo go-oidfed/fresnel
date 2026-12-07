@@ -270,7 +270,7 @@ const keys = [
 	{ kid: 'sig-1', key: { kty: 'EC', crv: 'P-256', kid: 'sig-1', alg: 'ES256', use: 'sig' }, iat: now - 86400, nbf: now - 86400, exp: now + 86400 * 30, revoked_at: null, reason: null }
 ];
 const kmsState = { kms: 'filesystem', alg: 'ES256', pending_alg: null, alg_change_at: null, rsa_key_len: 2048, rotation: { enabled: true, interval: 2592000, overlap: 604800, key_announcement_lead_time: 86400, key_announcement_lead_time_ec_multiplier: null } };
-const ecConfig = { lifetime: 86400, additional_claims: { org: 'Example' }, crit: [], metadata: { federation_entity: { organization_name: 'Example Org' } }, trust_marks: [] };
+const ecConfig = { lifetime: 86400, crit: [], trust_marks: [] };
 const subConfig = { lifetime: 86400, additional_claims: {}, crit: [], constraints: { max_path_length: 2 }, metadata_policy: {} };
 const generalConstraints = { max_path_length: 1, naming_constraints: { permitted: ['.example.org'], excluded: [] }, allowed_entity_types: ['openid_provider', 'relying_party'] };
 const generalMetaPolicy = { openid_provider: { scope: { superset_of: ['openid', 'profile'] } } };

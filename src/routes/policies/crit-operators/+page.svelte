@@ -54,6 +54,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Critical Metadata Policy Operators</h1>
+		<p class="muted page-desc">Advertise the metadata policy operators recipients MUST understand in subordinate statements.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

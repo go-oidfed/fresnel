@@ -145,6 +145,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Keys</h1>
+		<p class="muted page-desc">Manage this entity's signing keys used for entity configurations and statements.</p>
 		<div class="page-actions">
 			{#if msg}<span class="ok">{msg}</span>{/if}
 			<button class="btn btn-sm" onclick={loadAll} disabled={loading}>

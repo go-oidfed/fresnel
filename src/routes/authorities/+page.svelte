@@ -78,6 +78,7 @@ onMount(() => {
 <div class="page">
 	<div class="page-header">
 		<h1>Authorities</h1>
+		<p class="muted page-desc">Manage this entity's authorities (superiors) and how each one's keys are fetched and synced.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

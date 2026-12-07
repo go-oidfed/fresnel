@@ -9,6 +9,7 @@
 	<div class="page">
 		<div class="page-header">
 			<h1>KMS Rotation</h1>
+			<p class="muted page-desc">Plan and execute rotation of this entity's KMS-backed signing keys.</p>
 			<a class="btn btn-sm" href="/keys">Back to Keys</a>
 		</div>
 		<KmsRotation />

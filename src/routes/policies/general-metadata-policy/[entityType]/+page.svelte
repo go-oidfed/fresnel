@@ -21,6 +21,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Metadata Policy · <span class="mono">{entityType}</span></h1>
+		<p class="muted page-desc">Set the general metadata policy applied to <span class="mono">{entityType}</span> subordinates.</p>
 		<div class="page-actions">
 			<a class="btn btn-sm" href="/policies/general-metadata-policy">← All entity types</a>
 		</div>

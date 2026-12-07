@@ -71,6 +71,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Trust Mark Owners</h1>
+		<p class="muted page-desc">Register trust mark owners and their signing keys.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

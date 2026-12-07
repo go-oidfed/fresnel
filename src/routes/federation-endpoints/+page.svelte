@@ -77,6 +77,7 @@ onMount(() => {
 <div class="page">
 	<div class="page-header">
 		<h1>Federation Endpoints</h1>
+		<p class="muted page-desc">Configure the federation endpoints this entity exposes and per-endpoint authentication.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

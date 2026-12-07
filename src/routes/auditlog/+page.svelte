@@ -72,6 +72,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Audit Log</h1>
+		<p class="muted page-desc">Review admin API activity — who did what, when — and filter by type, resource, or time window.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={apply} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

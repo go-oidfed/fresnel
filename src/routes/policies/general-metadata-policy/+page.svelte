@@ -17,6 +17,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>General Metadata Policy</h1>
+		<p class="muted page-desc">Set the general metadata policy applied to subordinates that do not define their own.</p>
 	</div>
 	<JsonDocEditor
 		title="General metadata policies"

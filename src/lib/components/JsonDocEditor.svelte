@@ -5,6 +5,7 @@
 	import { ApiError } from '$lib/api/errors';
 	import ApiErrorBanner from './ApiErrorBanner.svelte';
 	import ConfirmAction from './ConfirmAction.svelte';
+	import { tick } from 'svelte';
 
 	let {
 		title,
@@ -12,7 +13,9 @@
 		load,
 		save,
 		remove,
-		reloadKey = ''
+		reloadKey = '',
+		suggestions = [],
+		onSaved = () => {}
 	}: {
 		title: string;
 		noun?: string;
@@ -21,6 +24,10 @@
 		remove?: () => Promise<unknown>;
 		/** Changing this key forces a reload (e.g. entityType in the URL). */
 		reloadKey?: string;
+		/** JSON keys offered as autocomplete while typing after a `"`. */
+		suggestions?: string[];
+		/** Called after a successful save (PUT/PATCH) or reset. */
+		onSaved?: () => void;
 	} = $props();
 
 	let text = $state('');
@@ -31,6 +38,74 @@
 	let error = $state<ApiError | null>(null);
 	let message = $state<string | null>(null);
 	let parseError = $state<string | null>(null);
+
+	// JSON key autocomplete (empty suggestions disabling it).
+	let taEl = $state<HTMLTextAreaElement | null>(null);
+	let matches = $state<string[]>([]);
+	let selIdx = $state(0);
+
+	/** The unclosed `"partial` (if any) before the caret, or null. */
+	function currentPartial(): { qStart: number; q: string } | null {
+		const el = taEl;
+		if (!el) return null;
+		const pos = el.selectionStart;
+		const before = el.value.slice(0, pos);
+		const m = /"([^"]*)$/.exec(before);
+		if (!m) return null;
+		return { qStart: pos - m[1].length, q: m[1] };
+	}
+
+	function onEdit(): void {
+		dirty = true;
+		if (!suggestions.length) {
+			matches = [];
+			return;
+		}
+		const p = currentPartial();
+		if (!p || p.q.length === 0) {
+			matches = [];
+			return;
+		}
+		const q = p.q.toLowerCase();
+		matches = suggestions.filter((s) => s.toLowerCase().startsWith(q));
+		selIdx = 0;
+	}
+
+	async function applyMatch(key: string): Promise<void> {
+		const el = taEl;
+		if (!el) return;
+		const pos = el.selectionStart;
+		const before = el.value.slice(0, pos);
+		const after = el.value.slice(pos);
+		// qStart is the start of the partial key (right after the opening quote).
+		// Keep everything up to and including the quote (slice(0, qStart)), drop the
+		// partial, then append the full key and a closing quote.
+		const qStart = pos - (/"([^"]*)$/.exec(before)?.[1].length ?? 0);
+		text = `${before.slice(0, qStart)}${key}"${after}`;
+		matches = [];
+		dirty = true;
+		await tick();
+		el.focus();
+		const caret = qStart + key.length + 1; // after the closing quote
+		el.selectionStart = el.selectionEnd = caret;
+	}
+
+	function onKeyDown(e: KeyboardEvent): void {
+		if (!matches.length) return;
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			selIdx = (selIdx + 1) % matches.length;
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			selIdx = (selIdx - 1 + matches.length) % matches.length;
+		} else if (e.key === 'Enter' || e.key === 'Tab') {
+			e.preventDefault();
+			applyMatch(matches[selIdx]);
+		} else if (e.key === 'Escape') {
+			e.preventDefault();
+			matches = [];
+		}
+	}
 
 	function removeLabel(): string {
 		if (noun === 'constraints') return 'Delete constraints';
@@ -83,6 +158,7 @@
 			text = result === undefined ? text : JSON.stringify(result, null, 2);
 			dirty = false;
 			message = method === 'PUT' ? `${noun} replaced (PUT)` : `${noun} merged (PATCH)`;
+			onSaved();
 		} catch (e) {
 			error = e instanceof ApiError ? e : new ApiError(0, { error: 'error', error_description: e instanceof Error ? e.message : String(e) });
 		} finally {
@@ -100,6 +176,7 @@
 			text = '';
 			loaded = false;
 			message = `${noun} reset/deleted`;
+			onSaved();
 		} catch (e) {
 			error = e instanceof ApiError ? e : new ApiError(0, { error: 'error', error_description: e instanceof Error ? e.message : String(e) });
 		} finally {
@@ -117,7 +194,38 @@
 	{#if loading}
 		<div class="row"><span class="spinner"></span><span class="muted">Loading…</span></div>
 	{:else if loaded}
-		<textarea class="textarea" rows="12" bind:value={text} oninput={() => (dirty = true)}></textarea>
+		<div class="rel">
+			<textarea
+				class="textarea"
+				rows="12"
+				bind:this={taEl}
+				bind:value={text}
+				oninput={onEdit}
+				onkeydown={onKeyDown}
+				onblur={() => {
+					matches = [];
+					parse();
+				}}
+			></textarea>
+			{#if matches.length > 0}
+				<ul class="suggests" role="listbox">
+					{#each matches as m, i (m)}
+						<li role="presentation">
+							<button
+								type="button"
+								class="opt"
+								class:active={i === selIdx}
+								role="option"
+								aria-selected={i === selIdx}
+								tabindex="-1"
+								onmousedown={(e) => e.preventDefault()}
+								onclick={() => applyMatch(m)}
+							>{m}</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
 		{#if parseError}<div class="perr">JSON: {parseError}</div>{/if}
 		<div class="actions">
 			<button class="btn btn-accent btn-sm" onclick={() => run('PUT')} disabled={busy || !!parseError} title="Full replacement; omitted fields reset">
@@ -171,6 +279,46 @@
 		font-size: 12px;
 		font-family: var(--mono);
 		margin-top: var(--sp-1);
+	}
+	.rel {
+		position: relative;
+	}
+	.suggests {
+		position: absolute;
+		top: calc(100% + 4px);
+		left: 0;
+		right: 0;
+		z-index: 20;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: var(--r-sm);
+		box-shadow: 0 8px 24px #00000066;
+		list-style: none;
+		margin: 0;
+		padding: var(--sp-1);
+		max-height: 180px;
+		overflow-y: auto;
+	}
+	.suggests li {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.suggests .opt {
+		width: 100%;
+		text-align: left;
+		background: none;
+		border: none;
+		padding: 4px 8px;
+		cursor: pointer;
+		font-family: var(--mono);
+		font-size: 12px;
+		color: var(--fg);
+		border-radius: 4px;
+	}
+	.suggests .opt.active {
+		background: var(--accent-dim);
+		color: var(--fg);
 	}
 	.note {
 		font-size: 12px;

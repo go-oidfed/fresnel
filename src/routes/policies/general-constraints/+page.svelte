@@ -17,6 +17,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>General Constraints</h1>
+		<p class="muted page-desc">Set the general constraints applied to all subordinate statements.</p>
 	</div>
 	<JsonDocEditor title="General constraints" noun="constraints" load={load} save={save} remove={reset} />
 	<p class="muted note">

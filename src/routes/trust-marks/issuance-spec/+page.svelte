@@ -78,6 +78,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Trust Mark Issuance Specs</h1>
+		<p class="muted page-desc">Define trust mark issuance specifications and who may hold them.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

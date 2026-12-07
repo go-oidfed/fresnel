@@ -466,6 +466,7 @@
 
 	<div class="page-header">
 		<h1>Statistics</h1>
+		<p class="muted page-desc">Review API request volume, latency, and top callers or parameters over a time range.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={() => exportFile('csv')} disabled={loading}>Export CSV</button>
 			<button class="btn btn-sm" onclick={() => exportFile('json')} disabled={loading}>Export JSON</button>

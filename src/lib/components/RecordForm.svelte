@@ -122,6 +122,21 @@
 		return JSON.parse(text);
 	}
 
+	/** On blur, cross-check a JSON field's text parses; empty text is allowed. */
+	function validateJson(name: string): void {
+		const t = (draft[name + '__json'] as string) ?? '';
+		if (t.trim() === '') {
+			delete errors[name];
+			return;
+		}
+		try {
+			JSON.parse(t);
+			delete errors[name];
+		} catch (e) {
+			errors[name] = `Invalid JSON: ${e instanceof Error ? e.message : String(e)}`;
+		}
+	}
+
 	function buildPayload(): Draft {
 		const payload: Draft = {};
 		for (const f of config.fields) {
@@ -232,6 +247,8 @@
 						rows={f.rows ?? 7}
 						placeholder={f.jsonHint}
 						bind:value={draft[f.name + '__json'] as string}
+						onblur={() => validateJson(f.name)}
+						oninput={() => delete errors[f.name]}
 					></textarea>
 				{:else if f.type === 'eligibility'}
 					<EligibilityEditor

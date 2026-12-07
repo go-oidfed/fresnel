@@ -53,6 +53,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Trust Mark Instances</h1>
+		<p class="muted page-desc">Review the trust marks this entity has issued or received.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

@@ -10,6 +10,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Instance</h1>
+		<p class="muted page-desc">Inspect this instance's identity, API version, endpoints, and the caller's privileges.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={() => loadInfo(true).catch(() => {})} disabled={info.loading}>
 				{#if info.loading}<span class="spinner"></span>{/if}

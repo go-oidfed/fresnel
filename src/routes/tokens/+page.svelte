@@ -81,6 +81,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Tokens</h1>
+		<p class="muted page-desc">Create and revoke service tokens used to call the admin API.</p>
 		<div class="page-actions">
 			{#if canWrite('tokens')}
 				<button class="btn btn-accent btn-sm" onclick={() => (creating = true)}>+ Create service token</button>

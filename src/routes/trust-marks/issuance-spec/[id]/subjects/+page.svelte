@@ -88,6 +88,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Issuance Spec <span class="mono">#{specId}</span> · Subjects</h1>
+		<p class="muted page-desc">Manage the subjects that may receive trust marks under this issuance spec.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}

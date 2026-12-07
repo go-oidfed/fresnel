@@ -70,6 +70,7 @@
 <div class="page">
 	<div class="page-header">
 		<h1>Trust Mark Issuers</h1>
+		<p class="muted page-desc">Register the entities authorized to issue trust marks of each type.</p>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={load} disabled={loading}>
 				{#if loading}<span class="spinner"></span>{/if}
