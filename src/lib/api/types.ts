@@ -50,6 +50,7 @@ export type StatsTopEntry = S['StatsTopEntry'];
 export type StatsTimeSeriesPoint = S['StatsTimeSeriesPoint'];
 export type StatsLatency = S['StatsLatency'];
 export type StatsDaily = S['StatsDaily'];
+export type StatsRetention = S['StatsRetention'];
 
 /** The caller's effective access per privilege route-group (ro | rw). */
 export type Privileges = Record<string, 'ro' | 'rw'>;

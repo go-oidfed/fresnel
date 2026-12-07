@@ -1950,6 +1950,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v2/stats/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stats data retention periods
+         * @description Reports how long per-request logs and daily aggregates are kept, so clients know which ranges support exact (request-level) filtering.
+         */
+        get: operations["getStatsRetention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v2/stats/top/endpoints": {
         parameters: {
             query?: never;
@@ -4113,6 +4133,12 @@ export interface components {
             disabled?: boolean;
             /** @description New serialized privilege list "name[:ro|rw],..."; empty clears the grants (back to full admin). Omit to leave unchanged. Requires the users:rw privilege. */
             privileges?: string;
+        };
+        StatsRetention: {
+            /** @description Days of per-request logs retained. Only ranges inside this window can be filtered exactly (by status, user agent, IP, query parameter). Older ranges are covered by daily rollups only. */
+            detailed_days?: number;
+            /** @description Days of daily aggregated statistics retained; data older than this is purged entirely. */
+            aggregated_days?: number;
         };
         StatsSummary: {
             total_requests?: number;
@@ -7447,6 +7473,27 @@ export interface operations {
                         to?: string;
                         summary?: components["schemas"]["StatsSummary"];
                     };
+                };
+            };
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getStatsRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatsRetention"];
                 };
             };
             500: components["responses"]["ServerError"];

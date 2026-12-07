@@ -61,7 +61,14 @@ const STATS_ENDPOINTS = ['fetch', 'list', 'resolve', 'entity-configuration', 'tr
 const STATS_CLIENTS = ['203.0.113.7', '198.51.100.23', '192.0.2.88', '2001:db8::1', '203.0.113.99', '198.51.100.5'];
 const STATS_COUNTRIES = ['DE', 'US', 'NL', 'FR', 'GB', 'JP'];
 const STATS_UAS = ['curl/8.5.0', 'oidc-federation-client/1.2', 'Go-http-client/1.1', 'Mozilla/5.0 (compatible)', 'Python-urllib/3.12'];
-const STATS_PARAMS = ['scope', 'client_id', 'response_type', 'redirect_uri', 'code_challenge_method', 'acr_values'];
+const STATS_PARAMS = [
+	'trust_anchor=https://example.com',
+	'scope=openid',
+	'client_id=my-client',
+	'response_type=code',
+	'redirect_uri=https://rp.example/cb',
+	'acr_values=urn:mace:incommon:silver'
+];
 const STATS_LATENCY = { p50_ms: 28, p75_ms: 92, p90_ms: 170, p95_ms: 214, p99_ms: 486, avg_ms: 41.7, min_ms: 2, max_ms: 1240 };
 
 // Per-endpoint latency: scale roughly with the endpoint's weight so the
@@ -166,7 +173,21 @@ function statsDaily(fromMs, toMs) {
 				duration_p99_ms: 120 + ((i * 11 + k * 3) % 240),
 				duration_avg_ms: 30 + ((i * 6 + k) % 60),
 				duration_min_ms: 2,
-				duration_max_ms: 400 + ((i * 31 + k * 5) % 900)
+				duration_max_ms: 400 + ((i * 31 + k * 5) % 900),
+				// Per-row dimension lists power the client-side filters (status,
+				// user agent, client IP, individual query parameters).
+				top_user_agents: [
+					{ value: STATS_UAS[i % STATS_UAS.length], count: Math.floor(req * 0.6) },
+					{ value: STATS_UAS[(i + 2) % STATS_UAS.length], count: Math.floor(req * 0.4) }
+				],
+				top_client_ips: [{ value: STATS_CLIENTS[i % STATS_CLIENTS.length], count: req }],
+				top_countries: [{ value: STATS_COUNTRIES[i % STATS_COUNTRIES.length], count: req }],
+				top_params: [
+					{
+						value: STATS_PARAMS[(i + k) % STATS_PARAMS.length],
+						count: req
+					}
+				]
 			});
 		});
 	}
@@ -439,6 +460,9 @@ const server = http.createServer(async (req, res) => {
 		if (rp === '/stats/daily' && m === 'GET') {
 			const [f, t] = statsRange(q);
 			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), daily: statsDaily(f, t) });
+		}
+		if (rp === '/stats/retention' && m === 'GET') {
+			return json(res, 200, { detailed_days: 90, aggregated_days: 365 });
 		}
 		if (rp === '/stats/export' && m === 'GET') {
 			const [f, t] = statsRange(q);

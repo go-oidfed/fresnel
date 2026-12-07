@@ -9,7 +9,7 @@
 	import TimeSeriesChart from './TimeSeriesChart.svelte';
 	import Donut from './Donut.svelte';
 	import { donutColor } from './donut-colors';
-	import type { StatsSummary, StatsTopEntry, StatsTimeSeriesPoint, StatsLatency, StatsDaily } from '$lib/api/types';
+	import type { StatsSummary, StatsTopEntry, StatsTimeSeriesPoint, StatsLatency, StatsDaily, StatsRetention } from '$lib/api/types';
 
 	const HOUR = 3_600_000;
 
@@ -66,6 +66,8 @@
 	let timeseries = $state<StatsTimeSeriesPoint[]>([]);
 	let latency = $state<StatsLatency | null>(null);
 	let daily = $state<StatsDaily[]>([]);
+	// Stats retention as reported by the backend (unknown backends → null).
+	let retention = $state<StatsRetention | null>(null);
 
 	// Per-endpoint drill-down.
 	let selectedEndpoint = $state<string | null>(null);
@@ -78,6 +80,20 @@
 	let expandedDate = $state<string | null>(null);
 	// Top-endpoints card: whether it shows every endpoint instead of the top-N.
 	let endpointsExpanded = $state(false);
+
+	// Client-side filters (apply to the daily-granularity views).
+	let statusFilter = $state('');
+	let uaFilter = $state('');
+	let ipFilter = $state('');
+	let paramKey = $state('');
+	let paramValue = $state('');
+	function clearFilters(): void {
+		statusFilter = '';
+		uaFilter = '';
+		ipFilter = '';
+		paramKey = '';
+		paramValue = '';
+	}
 
 	function toIso(v: string): string {
 		return v ? new Date(v).toISOString() : '';
@@ -149,6 +165,14 @@
 			timeseries = ts.timeseries ?? [];
 			latency = lat.latency ?? null;
 			daily = day.daily ?? [];
+
+			// Retention is optional (older backends 404); its absence only
+			// weakens the filter-scope note, so never fail the whole load.
+			try {
+				retention = (await apiFetch<StatsRetention>('GET', '/stats/retention', { query: q })) ?? null;
+			} catch {
+				retention = null;
+			}
 
 			if (selectedEndpoint) {
 				endpointLoading = true;
@@ -262,10 +286,42 @@
 		}
 		return [...by.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 	}
-	const dailyTotals = $derived(rollUpDaily(daily));
+	// ---------- client-side filters ----------
+	// The stats API has no per-request dimensions, so filters are applied
+	// here to the daily rows (which carry status, endpoint and per-row top
+	// user agents / client IPs / query parameters).
+	const hasFilters = $derived(!!(statusFilter || uaFilter || ipFilter || paramKey));
+	const filteredDaily = $derived(
+		daily.filter((r) => {
+			if (statusFilter && String(r.status_code) !== statusFilter) return false;
+			if (uaFilter && !(r.top_user_agents ?? []).some((t) => t.value === uaFilter)) return false;
+			if (ipFilter && !(r.top_client_ips ?? []).some((t) => t.value === ipFilter)) return false;
+			if (paramKey) {
+				const hay = (r.top_params ?? []).map((t) => t.value ?? '');
+				if (!hay.some((v) => v.startsWith(paramKey + '=') && (!paramValue || v.includes(paramValue)))) return false;
+			}
+			return true;
+		})
+	);
+	/** Aggregate a row-level dimension list (top_user_agents, top_client_ips, …) across the filtered rows. */
+	function tallyRows(key: keyof StatsDaily): StatsTopEntry[] {
+		const m = new Map<string, number>();
+		for (const r of filteredDaily) {
+			for (const t of (r[key] as StatsTopEntry[] | undefined) ?? []) {
+				m.set(t.value ?? '', (m.get(t.value ?? '') ?? 0) + (t.count ?? 0));
+			}
+		}
+		return [...m.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
+	}
+	const paramsFiltered = $derived(tallyRows('top_params'));
+	const clientsFiltered = $derived(tallyRows('top_client_ips'));
+	const countriesFiltered = $derived(tallyRows('top_countries'));
+	const uasFiltered = $derived(tallyRows('top_user_agents'));
+
+	const dailyTotals = $derived(rollUpDaily(filteredDaily));
 
 	// ---- per-endpoint derived values (drill-down) ----
-	const epRows = $derived(selectedEndpoint ? daily.filter((r) => r.endpoint === selectedEndpoint) : []);
+	const epRows = $derived(selectedEndpoint ? filteredDaily.filter((r) => r.endpoint === selectedEndpoint) : []);
 	const epTotal = $derived(epRows.reduce((a, r) => a + (r.request_count ?? 0), 0));
 	const epErrors = $derived(epRows.reduce((a, r) => a + (r.error_count ?? 0), 0));
 	const epRate = $derived(epTotal > 0 ? epErrors / epTotal : 0);
@@ -298,7 +354,18 @@
 
 	// Rollup totals shared by the top-endpoints and status cards.
 	const endpointsTotal = $derived(listTotal(tops.endpoints));
-	const se = $derived(statusEntries(summary?.requests_by_status));
+	// Status breakdown: the summary map when unfiltered (includes the current
+	// day), the filtered daily rows otherwise.
+	const filteredStatus = $derived(
+		Object.entries(
+			filteredDaily.reduce<Record<string, number>>((m, r) => {
+				const k = String(r.status_code ?? '');
+				m[k] = (m[k] ?? 0) + (r.request_count ?? 0);
+				return m;
+			}, {})
+		).sort((a, b) => Number(a[0]) - Number(b[0]))
+	);
+	const se = $derived(hasFilters ? filteredStatus : statusEntries(summary?.requests_by_status));
 	const statusTotal = $derived(se.reduce((acc, [, n]) => acc + n, 0));
 	// All endpoints from the summary map (sorted), backing the expand-all view
 	// that merges with the top-N list.
@@ -308,6 +375,55 @@
 			.sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
 	);
 	const allEndpointsTotal = $derived(listTotal(allEndpoints));
+	// Filtered endpoints: daily rows grouped by endpoint (only meaningful with
+	// a filter active; otherwise the server-provided top-N is richer).
+	const filteredEndpoints = $derived(
+		Object.entries(
+			filteredDaily.reduce<Record<string, number>>((m, r) => {
+				const ep = r.endpoint ?? '';
+				m[ep] = (m[ep] ?? 0) + (r.request_count ?? 0);
+				return m;
+			}, {})
+		)
+			.map(([value, count]) => ({ value, count }))
+			.sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
+	);
+	const filteredEndpointsTotal = $derived(listTotal(filteredEndpoints));
+	const visibleEndpoints = $derived(
+		hasFilters ? filteredEndpoints : endpointsExpanded ? allEndpoints : (tops.endpoints ?? [])
+	);
+	const visibleEndpointsTotal = $derived(
+		hasFilters ? filteredEndpointsTotal : endpointsExpanded ? allEndpointsTotal : endpointsTotal
+	);
+
+	// Filter control option lists.
+	const statusOptions = $derived(
+		[
+			...new Set([
+				...Object.keys(summary?.requests_by_status ?? {}),
+				...filteredDaily.map((r) => String(r.status_code)).filter((v): v is string => !!v)
+			])
+		].sort()
+	);
+	const uaOptions = $derived((tops['user-agents'] ?? []).map((t) => t.value).filter((v): v is string => !!v));
+	const ipOptions = $derived((tops['clients'] ?? []).map((t) => t.value).filter((v): v is string => !!v));
+	const paramKeyOptions = $derived(
+		[...new Set((tops.params ?? []).map((t) => (t.value ?? '').split('=')[0]).filter(Boolean))]
+	);
+
+	// Retention-aware filter scope:
+	//  - inside detailed-log window  → per-request logs (filterable exactly)
+	//  - detailed..aggregated window → daily rollups only (approximate match)
+	//  - beyond aggregated window    → purged entirely (no data)
+	const detailedDays = $derived(retention?.detailed_days ?? null);
+	const aggregatedDays = $derived(retention?.aggregated_days ?? null);
+	const rangeFromMs = $derived(new Date(query().from).getTime());
+	const beyondDetailed = $derived(
+		detailedDays !== null && Number.isFinite(rangeFromMs) && rangeFromMs < Date.now() - detailedDays * 24 * HOUR
+	);
+	const beyondAggregated = $derived(
+		aggregatedDays !== null && Number.isFinite(rangeFromMs) && rangeFromMs < Date.now() - aggregatedDays * 24 * HOUR
+	);
 	const latencyPairs = $derived<[string, number | undefined][]>(
 		latency
 			? [
@@ -320,16 +436,16 @@
 </script>
 
 <div class="page">
-	{#snippet topCard(key: string, title: string)}
+	{#snippet topCard(title: string, items: StatsTopEntry[])}
 		<div class="card">
 			<h2>{title}</h2>
-			{#if (tops[key] ?? []).length}
-				{@const total = listTotal(tops[key] ?? [])}
+			{#if items.length}
+				{@const total = listTotal(items)}
 				<div class="topflex">
 					<div class="topflex-main">
 						<table class="data">
 							<tbody>
-								{#each tops[key] ?? [] as e, i (e.value)}
+								{#each items as e, i (e.value)}
 									<tr>
 										<td class="mono wrap"><i class="dot rowdot" style:background={donutColor(i)}></i>{e.value}</td>
 										<td class="num mono">{e.count}</td>
@@ -339,7 +455,7 @@
 							</tbody>
 						</table>
 					</div>
-					<Donut items={tops[key] ?? []} />
+					<Donut items={items} />
 				</div>
 			{:else}
 				<p class="muted">No data in range.</p>
@@ -410,6 +526,63 @@
 			{/if}
 			{#if rangeText}<span class="muted range-note mono">{rangeText}</span>{/if}
 		</div>
+
+		<div class="filterbar" role="group" aria-label="Filters">
+			<label class="filter-field">
+				<span class="filter-label">Status</span>
+				<select class="select" bind:value={statusFilter} aria-label="Filter by status">
+					<option value="">All</option>
+					{#each statusOptions as s (s)}<option value={s}>{s}</option>{/each}
+				</select>
+			</label>
+			<label class="filter-field">
+				<span class="filter-label">User agent</span>
+				<select class="select" bind:value={uaFilter} aria-label="Filter by user agent">
+					<option value="">All</option>
+					{#each uaOptions as v (v)}<option value={v}>{v}</option>{/each}
+				</select>
+			</label>
+			<label class="filter-field">
+				<span class="filter-label">Client IP</span>
+				<select class="select" bind:value={ipFilter} aria-label="Filter by client IP">
+					<option value="">All</option>
+					{#each ipOptions as v (v)}<option value={v}>{v}</option>{/each}
+				</select>
+			</label>
+			<label class="filter-field">
+				<span class="filter-label">Query parameter</span>
+				<span class="filter-kv">
+					<input class="input" list="param-keys" placeholder="key, e.g. trust_anchor" bind:value={paramKey} aria-label="Query parameter key" />
+					<input class="input" placeholder="value" bind:value={paramValue} aria-label="Query parameter value" />
+				</span>
+				<datalist id="param-keys">
+					{#each paramKeyOptions as k (k)}<option value={k}></option>{/each}
+				</datalist>
+			</label>
+			{#if hasFilters}
+				<button class="btn btn-sm" onclick={clearFilters}>Clear filters</button>
+			{/if}
+		</div>
+		{#if hasFilters || beyondAggregated}
+			<p class="muted filter-note">
+				{#if hasFilters}
+					Status and endpoint filters match exactly; user agent, IP, and query-parameter
+					filters match days whose recorded top entries contain the value — approximate day granularity.
+					{#if detailedDays}
+						{#if beyondDetailed}
+							This range extends beyond the detailed-log window (last {detailedDays} days), so the older part can only match via daily aggregates — no exact filtering there.
+						{:else}
+							The detailed-log window ({detailedDays} days) covers this range fully; exact per-request filtering will apply once supported server-side.
+						{/if}
+					{:else}
+						Exact per-request filtering requires server-side support (this backend does not report retention).
+					{/if}
+				{/if}
+				{#if aggregatedDays && beyondAggregated}
+					This range extends beyond the daily-aggregate window (last {aggregatedDays} days); data older than that is purged entirely and absent from results.
+				{/if}
+			</p>
+		{/if}
 
 		{#if selectedEndpoint}
 			<!-- per-endpoint drill-down -->
@@ -597,11 +770,11 @@
 				</div>
 			{/if}
 
-			{#if (tops.endpoints ?? []).length || allEndpoints.length}
+			{#if visibleEndpoints.length}
 				<div class="card">
 					<div class="card-head">
 						<h2>Top endpoints</h2>
-						{#if allEndpoints.length > (tops.endpoints ?? []).length}
+						{#if !hasFilters && allEndpoints.length > (tops.endpoints ?? []).length}
 							<button class="btn btn-sm" onclick={() => (endpointsExpanded = !endpointsExpanded)}>
 								{endpointsExpanded ? 'Show top 10' : `Show all (${allEndpoints.length})`}
 							</button>
@@ -612,7 +785,7 @@
 							<p class="hint">Click a row for that endpoint's detail view.</p>
 							<table class="data">
 								<tbody>
-									{#each (endpointsExpanded ? allEndpoints : (tops.endpoints ?? [])) as e, i (e.value)}
+									{#each visibleEndpoints as e, i (e.value)}
 										<tr
 											class="row-link"
 											tabindex="0"
@@ -622,23 +795,23 @@
 										>
 											<td class="mono wrap"><i class="dot rowdot" style:background={donutColor(i)}></i>{e.value}</td>
 											<td class="num mono">{e.count}</td>
-											<td class="num muted">{sharePct(e, endpointsExpanded ? allEndpointsTotal : endpointsTotal)}%</td>
+											<td class="num muted">{sharePct(e, visibleEndpointsTotal)}%</td>
 										</tr>
 									{/each}
 								</tbody>
 							</table>
 						</div>
-						<Donut items={endpointsExpanded ? allEndpoints : (tops.endpoints ?? [])} />
+						<Donut items={visibleEndpoints} />
 					</div>
 				</div>
 			{/if}
 
-			{@render topCard('params', 'Top query parameters')}
+			{@render topCard('Top query parameters', hasFilters ? paramsFiltered : (tops.params ?? []))}
 
 			<div class="topgrid">
-				{@render topCard('clients', 'Top client IPs')}
-				{@render topCard('countries', 'Top countries')}
-				{@render topCard('user-agents', 'Top user agents')}
+				{@render topCard('Top client IPs', hasFilters ? clientsFiltered : (tops.clients ?? []))}
+				{@render topCard('Top countries', hasFilters ? countriesFiltered : (tops.countries ?? []))}
+				{@render topCard('Top user agents', hasFilters ? uasFiltered : (tops['user-agents'] ?? []))}
 			</div>
 
 			{#if dailyTotals.length}
@@ -746,6 +919,40 @@
 	}
 	.range-note {
 		font-size: 12px;
+	}
+
+	/* client-side filter bar */
+	.filterbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: var(--sp-2) var(--sp-3);
+		margin-bottom: var(--sp-2);
+	}
+	.filter-field {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.filter-label {
+		font-size: 10.5px;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+		color: var(--muted);
+		font-weight: 600;
+	}
+	.filter-kv {
+		display: inline-flex;
+		gap: var(--sp-2);
+	}
+	.filterbar .input,
+	.filterbar .select {
+		width: auto;
+		max-width: 220px;
+	}
+	.filter-note {
+		font-size: 12px;
+		margin: 0 0 var(--sp-3);
 	}
 
 	.cards {
