@@ -17,10 +17,6 @@
 <div class="page">
 	<div class="page-header">
 		<h1>General Metadata Policy</h1>
-		<div class="page-actions">
-			<a class="btn btn-sm" href="/policies/general-metadata-policy/{'{entityType}'}">Single entity type →</a>
-			<a class="btn btn-sm" href="/policies">← Policies</a>
-		</div>
 	</div>
 	<JsonDocEditor
 		title="General metadata policies"
@@ -29,4 +25,14 @@
 		save={save}
 		remove={reset}
 	/>
+	<p class="muted note">
+		This general policy applies to all subordinates that do not have an individual policy defined.
+		Per-subordinate policies can be defined under <a href="/subordinates">Subordinates</a>.
+	</p>
 </div>
+
+<style>
+	.note {
+		font-size: 12.5px;
+	}
+</style>

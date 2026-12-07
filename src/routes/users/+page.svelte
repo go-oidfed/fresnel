@@ -8,6 +8,7 @@
 	import RecordForm from '$lib/components/RecordForm.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
+	import { FEATURE_LABELS } from '$lib/features';
 	import type { User } from '$lib/api/types';
 
 	let rows = $state<User[]>([]);
@@ -61,10 +62,20 @@
 		load();
 	}
 
+	// Privilege groups the API gates, selectable per user. Empty selection = full admin (legacy).
+	const PRIVILEGE_OPTIONS = Object.keys(FEATURE_LABELS);
+
 	const CREATE_FIELDS: FieldConfig[] = [
 		{ name: 'username', label: 'Username', required: true, placeholder: 'alice' },
 		{ name: 'password', label: 'Password', required: true, secret: true },
-		{ name: 'display_name', label: 'Display name' }
+		{ name: 'display_name', label: 'Display name' },
+		{
+			name: 'privileges',
+			label: 'Privileges',
+			type: 'privileges',
+			options: PRIVILEGE_OPTIONS,
+			helper: 'Select the features this user may access and their mode. Empty = full admin (legacy).'
+		}
 	];
 
 	const EDIT_FIELDS: FieldConfig[] = [
@@ -78,8 +89,9 @@
 		{
 			name: 'privileges',
 			label: 'Privileges',
-			placeholder: 'users:rw, keys:ro, tokens:ro, ...',
-			helper: 'Serialized "name[:ro|rw],..." list; empty = full admin (legacy). Empty on update = leave unchanged.'
+			type: 'privileges',
+			options: PRIVILEGE_OPTIONS,
+			helper: 'Select the features this user may access and their mode. Empty = leave unchanged / full admin.'
 		},
 		{ name: 'disabled', label: 'Disabled', type: 'boolean' }
 	];

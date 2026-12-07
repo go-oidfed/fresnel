@@ -90,7 +90,7 @@
 	</form>
 
 	<div class="muted tip">
-		Credentials are validated against the admin API ({#if mode === 'basic'}<code>POST /login</code> when the instance supports session tokens{:else}an authenticated /info probe{/if}) and stored in session storage for this tab only. API endpoint and auth method are fixed by <code>static/config.yaml</code>.
+		Credentials are validated against the admin API ({#if mode === 'basic'}<code>POST /login</code> when the instance supports session tokens{:else}an authenticated /info probe{/if}) and stored in session storage for this tab only.
 	</div>
 </div>
 

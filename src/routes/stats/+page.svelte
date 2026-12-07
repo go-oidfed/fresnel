@@ -465,7 +465,7 @@
 	{/snippet}
 
 	<div class="page-header">
-		<h1>Stats</h1>
+		<h1>Statistics</h1>
 		<div class="page-actions">
 			<button class="btn btn-sm" onclick={() => exportFile('csv')} disabled={loading}>Export CSV</button>
 			<button class="btn btn-sm" onclick={() => exportFile('json')} disabled={loading}>Export JSON</button>

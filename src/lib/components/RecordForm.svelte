@@ -10,7 +10,7 @@
 	import { ApiError } from '$lib/api/errors';
 	import type { EligibilityConfig } from '$lib/api/types';
 
-	export type FieldType = 'text' | 'number' | 'boolean' | 'select' | 'textarea' | 'array' | 'json' | 'eligibility' | 'datetime';
+	export type FieldType = 'text' | 'number' | 'boolean' | 'select' | 'textarea' | 'array' | 'json' | 'eligibility' | 'datetime' | 'privileges';
 
 	export interface FieldConfig {
 		name: string;
@@ -65,12 +65,29 @@
 				d[f.name] = v === undefined ? null : v;
 			} else if (f.type === 'datetime') {
 				d[f.name] = toLocalInput(v);
+			} else if (f.type === 'privileges') {
+				d[f.name + '__priv'] = parsePrivileges(v);
 			} else {
 				d[f.name] = v === undefined ? '' : v;
 			}
 			if (f.nullable) d[f.name + '__clear'] = false;
 		}
 		return d;
+	}
+
+	/** Serialized privilege list "name[:ro|rw],..." → map name → mode. */
+	function parsePrivileges(v: unknown): Record<string, 'ro' | 'rw'> {
+		const map: Record<string, 'ro' | 'rw'> = {};
+		if (typeof v !== 'string' || !v) return map;
+		for (const part of v.split(',')) {
+			const s = part.trim();
+			if (!s) continue;
+			const eq = s.lastIndexOf(':');
+			const name = eq === -1 ? s : s.slice(0, eq);
+			const mode = eq === -1 ? '' : s.slice(eq + 1);
+			if (name && (mode === 'ro' || mode === 'rw')) map[name] = mode;
+		}
+		return map;
 	}
 
 	function toArrayText(v: unknown, itemType?: 'text' | 'number'): string {
@@ -162,6 +179,13 @@
 					payload[f.name] = v as string;
 					break;
 				}
+				case 'privileges': {
+					const map = draft[f.name + '__priv'] as Record<string, 'ro' | 'rw'>;
+					const entries = Object.entries(map);
+					if (entries.length === 0) continue; // empty → omit (full admin / leave unchanged)
+					payload[f.name] = entries.map(([k, m]) => `${k}:${m}`).join(',');
+					break;
+				}
 				default: {
 					const v = (draft[f.name] as string) ?? '';
 					if (v.trim() === '') {
@@ -196,7 +220,7 @@
 	{#if title}<h2>{title}</h2>{/if}
 	<div class="grid">
 		{#each config.fields as f (f.name)}
-			<label class="field" class:full={f.type === 'json' || f.type === 'eligibility' || f.type === 'textarea' || f.type === 'array'}>
+			<label class="field" class:full={f.type === 'json' || f.type === 'eligibility' || f.type === 'textarea' || f.type === 'array' || f.type === 'privileges'}>
 				<span class="lbl">
 					{f.label}{#if f.required}<span class="req">*</span>{/if}
 					{#if f.helper}<span class="helper">{f.helper}</span>{/if}
@@ -221,6 +245,40 @@
 						placeholder={f.placeholder ?? 'comma-separated values'}
 						bind:value={draft[f.name + '__array'] as string}
 					/>
+				{:else if f.type === 'privileges'}
+					<div class="privgrid">
+						{#each f.options ?? [] as p (p)}
+							{@const privMap = draft[f.name + '__priv'] as Record<string, 'ro' | 'rw'>}
+							<label class="privrow">
+								<input
+									class="checkbox"
+									type="checkbox"
+									checked={privMap[p] !== undefined}
+									onchange={(e) => {
+										if (e.currentTarget.checked) {
+											if (privMap[p] === undefined) privMap[p] = 'rw';
+										} else {
+											delete privMap[p];
+										}
+										draft[f.name + '__priv'] = privMap;
+									}}
+								/>
+								<span class="mono">{p}</span>
+								<select
+									class="select privmode"
+									value={privMap[p] ?? 'rw'}
+									disabled={privMap[p] === undefined}
+									onchange={(e) => {
+										privMap[p] = e.currentTarget.value as 'ro' | 'rw';
+										draft[f.name + '__priv'] = privMap;
+									}}
+								>
+									<option value="ro">ro</option>
+									<option value="rw">rw</option>
+								</select>
+							</label>
+						{/each}
+					</div>
 				{:else if f.type === 'boolean'}
 					<span class="boolrow">
 						<input class="checkbox" type="checkbox" bind:checked={draft[f.name] as boolean} />
@@ -297,6 +355,27 @@
 		font-weight: 400;
 		color: var(--muted);
 		font-size: 12px;
+	}
+	.privgrid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: 6px 16px;
+		max-height: min(40vh, 260px);
+		overflow-y: auto;
+		border: 1px solid var(--border);
+		border-radius: var(--r-sm);
+		padding: var(--sp-2);
+	}
+	.privrow {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 12.5px;
+	}
+	.privmode {
+		width: auto;
+		padding: 2px 6px;
+		font-family: var(--mono);
 	}
 	.err,
 	.ferr {

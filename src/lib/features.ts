@@ -6,45 +6,45 @@ import type { Feature } from './api/types';
 
 /** Human label for every feature the API can report (spec order). */
 export const FEATURE_LABELS: Record<Feature, string> = {
-	conditional_status: 'Conditional status (compare-and-swap)',
-	audit_log: 'Audit log',
-	authority_hints: 'Authority hints',
-	entity_configuration: 'Entity configuration',
-	published_trust_marks: 'Published trust marks',
-	keys: 'API-managed keys',
-	kms: 'KMS management',
-	kms_rotation: 'KMS rotation',
-	federation_endpoints: 'Federation endpoints',
+	conditional_status: 'Conditional Status (Compare-and-Swap)',
+	audit_log: 'Audit Log',
+	authority_hints: 'Authority Hints',
+	entity_configuration: 'Entity Configuration',
+	published_trust_marks: 'Published Trust Marks',
+	keys: 'API-Managed Keys',
+	kms: 'KMS Management',
+	kms_rotation: 'KMS Rotation',
+	federation_endpoints: 'Federation Endpoints',
 	subordinates: 'Subordinates',
-	subordinate_config: 'Subordinate configuration',
-	subordinate_status: 'Subordinate status',
+	subordinate_config: 'Subordinate Configuration',
+	subordinate_status: 'Subordinate Status',
 	subordinate_jwks: 'Subordinate JWKS',
-	subordinate_metadata: 'Subordinate metadata',
-	subordinate_metadata_entity_type: 'Subordinate metadata (per entity type)',
-	subordinate_metadata_policy: 'Subordinate metadata policy',
-	subordinate_metadata_policy_entity_type: 'Subordinate metadata policy (per entity type)',
-	subordinate_constraints: 'Subordinate constraints',
-	subordinate_statement: 'Subordinate statement',
-	general_metadata_policy: 'General metadata policy',
-	general_metadata_policy_entity_type: 'General metadata policy (per entity type)',
-	general_constraints: 'General constraints',
-	metadata_policy_crit: 'Critical metadata policy operators',
-	enroll_check: 'Enroll check',
-	trust_anchors: 'Trust anchors',
-	trust_mark_types: 'Trust mark types',
-	trust_mark_issuers: 'Trust mark issuers',
-	trust_mark_owners: 'Trust mark owners',
-	trust_mark_issuance: 'Trust mark issuance specs',
-	trust_mark_subjects: 'Trust mark subjects',
-	trust_mark_instances: 'Trust mark instances',
-	eligibility_check: 'Eligibility checking',
-	users: 'User management',
+	subordinate_metadata: 'Subordinate Metadata',
+	subordinate_metadata_entity_type: 'Subordinate Metadata (Per Entity Type)',
+	subordinate_metadata_policy: 'Subordinate Metadata Policy',
+	subordinate_metadata_policy_entity_type: 'Subordinate Metadata Policy (Per Entity Type)',
+	subordinate_constraints: 'Subordinate Constraints',
+	subordinate_statement: 'Subordinate Statement',
+	general_metadata_policy: 'General Metadata Policy',
+	general_metadata_policy_entity_type: 'General Metadata Policy (Per Entity Type)',
+	general_constraints: 'General Constraints',
+	metadata_policy_crit: 'Critical Metadata Policy Operators',
+	enroll_check: 'Enroll Check',
+	trust_anchors: 'Trust Anchors',
+	trust_mark_types: 'Trust Mark Types',
+	trust_mark_issuers: 'Trust Mark Issuers',
+	trust_mark_owners: 'Trust Mark Owners',
+	trust_mark_issuance: 'Trust Mark Issuance Specs',
+	trust_mark_subjects: 'Trust Mark Subjects',
+	trust_mark_instances: 'Trust Mark Instances',
+	eligibility_check: 'Eligibility Checking',
+	users: 'User Management',
 	stats: 'Statistics',
 	'auth:basic': 'Auth — HTTP Basic',
-	'auth:session_tokens': 'Auth — session tokens',
-	'auth:service_tokens': 'Auth — service tokens',
-	'auth:actor_overwrite': 'Auth — actor override (X-Actor)',
-	'auth:privileges': 'Auth — per-feature privileges'
+	'auth:session_tokens': 'Auth — Session Tokens',
+	'auth:service_tokens': 'Auth — Service Tokens',
+	'auth:actor_overwrite': 'Auth — Actor Override (X-Actor)',
+	'auth:privileges': 'Auth — Per-Feature Privileges'
 };
 
 export interface NavEntry {
@@ -64,18 +64,18 @@ export const NAV: NavGroup[] = [
 		items: [
 			{ href: '/', label: 'Dashboard', feature: null },
 			{ href: '/about', label: 'Instance', feature: null },
-			{ href: '/stats', label: 'Stats', feature: 'stats' }
+			{ href: '/stats', label: 'Statistics', feature: 'stats' }
 		]
 	},
 	{
-		title: 'Entities',
+		title: 'Own Entity',
 		items: [
 			{ href: '/entity-config', label: 'Entity Config', feature: 'entity_configuration' },
 			{ href: '/entity-config/trust-marks', label: 'Entity Config · Trust Marks', feature: 'published_trust_marks' },
 			{ href: '/authorities', label: 'Authorities', feature: 'authority_hints' },
 			{ href: '/keys', label: 'Keys · KMS', feature: 'keys' },
 			{ href: '/federation-endpoints', label: 'Federation Endpoints', feature: 'federation_endpoints' },
-			{ href: '/auditlog', label: 'Audit Log', feature: 'audit_log' }
+			{ href: '/trust-anchors', label: 'Trust Anchors', feature: 'trust_anchors' }
 		]
 	},
 	{
@@ -96,10 +96,14 @@ export const NAV: NavGroup[] = [
 	{
 		title: 'Federation',
 		items: [
-			{ href: '/trust-anchors', label: 'Trust Anchors', feature: 'trust_anchors' },
 			{ href: '/trust-marks/types', label: 'Trust Marks · Types', feature: 'trust_mark_types' },
 			{ href: '/trust-marks/issuers', label: 'Trust Marks · Issuers', feature: 'trust_mark_issuers' },
-			{ href: '/trust-marks/owners', label: 'Trust Marks · Owners', feature: 'trust_mark_owners' },
+			{ href: '/trust-marks/owners', label: 'Trust Marks · Owners', feature: 'trust_mark_owners' }
+		]
+	},
+	{
+		title: 'Trust Mark Issuance',
+		items: [
 			{ href: '/trust-marks/issuance-spec', label: 'Trust Marks · Issuance', feature: 'trust_mark_issuance' },
 			{ href: '/trust-marks/instances', label: 'Trust Marks · Instances', feature: 'trust_mark_instances' }
 		]
@@ -108,7 +112,8 @@ export const NAV: NavGroup[] = [
 		title: 'Admin',
 		items: [
 			{ href: '/users', label: 'Users', feature: 'users' },
-			{ href: '/tokens', label: 'Tokens', feature: 'auth:service_tokens' }
+			{ href: '/tokens', label: 'Tokens', feature: 'auth:service_tokens' },
+			{ href: '/auditlog', label: 'Audit Log', feature: 'audit_log' }
 		]
 	}
 ];

@@ -67,7 +67,7 @@
 						{#if featureState(item.feature) === 'supported' && item.href !== '/'}
 							<a class="qlink card-tight" href={item.href}>
 								<span class="qlabel">{item.label}</span>
-								<span class="muted">go →</span>
+								<span class="muted">→</span>
 							</a>
 						{/if}
 					{/each}

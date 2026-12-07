@@ -59,7 +59,6 @@
 				{#if loading}<span class="spinner"></span>{/if}
 				Refresh
 			</button>
-			<a class="btn btn-sm" href="/policies">← Policies</a>
 		</div>
 	</div>
 

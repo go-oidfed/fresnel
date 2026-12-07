@@ -10,6 +10,7 @@
 	import CopyButton from '$lib/components/CopyButton.svelte';
 	import { fmtDateTime } from '$lib/format';
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
+	import { FEATURE_LABELS } from '$lib/features';
 	import type { AdminToken, CreateTokenResult } from '$lib/api/types';
 
 	let rows = $state<AdminToken[]>([]);
@@ -65,8 +66,9 @@
 		{
 			name: 'privileges',
 			label: 'Privileges',
-			placeholder: 'keys:rw, trust_anchors:ro, ...',
-			helper: 'Serialized "name[:ro|rw],..." list; empty = full admin (legacy).'
+			type: 'privileges',
+			options: Object.keys(FEATURE_LABELS),
+			helper: 'Select the features this token may access and their mode. Empty = full admin (legacy).'
 		},
 		{ name: 'expires_at', label: 'Expires at (local time)', type: 'datetime', helper: 'Leave empty for an unlimited token.' }
 	];
