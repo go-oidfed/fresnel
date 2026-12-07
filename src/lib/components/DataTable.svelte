@@ -13,7 +13,8 @@
 		rowKey = 'id',
 		onRowClick,
 		empty = 'No rows.',
-		cell
+		cell,
+		detail
 	}: {
 		columns: Column[];
 		rows: unknown[];
@@ -21,6 +22,8 @@
 		onRowClick?: (row: unknown) => void;
 		empty?: string;
 		cell?: Snippet<[column: Column, row: unknown, index: number]>;
+		/** Optional per-row detail content, rendered in a full-width row directly below the row. */
+		detail?: Snippet<[row: unknown]>;
 	} = $props();
 
 	function cellValue(row: unknown, key: string): string {
@@ -62,6 +65,13 @@
 							</td>
 						{/each}
 					</tr>
+					{#if detail}
+						<tr class="p0">
+							<td colspan={columns.length} class="p0">
+								{@render detail(row)}
+							</td>
+						</tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>
@@ -77,6 +87,14 @@
 	}
 	.wrap :global(table.data) {
 		min-width: 100%;
+	}
+	/* expansion row: no padding, no stray border when collapsed */
+	.p0 {
+		padding: 0 !important;
+	}
+	.p0 :global(td),
+	tr.p0 > td {
+		border-bottom: none;
 	}
 	td span {
 		word-break: break-word;

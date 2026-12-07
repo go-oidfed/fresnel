@@ -6,7 +6,7 @@
 	import Pagination from '$lib/components/Pagination.svelte';
 	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import JsonBlock from '$lib/components/JsonBlock.svelte';
+	import JsonDiff from '$lib/components/JsonDiff.svelte';
 	import { AUTH_METHODS, OUTCOMES } from '$lib/api/types';
 	import { onMount } from 'svelte';
 
@@ -61,7 +61,11 @@
 		load();
 	}
 	function fmtTs(ts: number): string {
-		return new Date(ts * 1000).toISOString().replace('T', ' ').slice(0, 19);
+		const d = new Date(ts * 1000);
+		if (Number.isNaN(d.getTime())) return String(ts);
+		const pad = (n: number) => String(n).padStart(2, '0');
+		// Local time (matches fmtDateTime elsewhere in the UI).
+		return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 	}
 
 	onMount(() => {
@@ -161,64 +165,49 @@
 			{ key: 'resource_id', label: 'Resource id' },
 			{ key: 'actor', label: 'Actor' },
 			{ key: 'auth_method', label: 'Auth' },
-			{ key: 'outcome', label: 'Outcome' },
-			{ key: '_expand', label: '' }
+			{ key: 'outcome', label: 'Outcome' }
 		]}
 		onRowClick={(r) => (expanded = expanded === (r as AuditLogEntry).id ? null : (r as AuditLogEntry).id)}
 	>
 		{#snippet cell(c, r)}
+			{@const e = r as AuditLogEntry}
 			{#if c.key === 'timestamp'}
-				<span class="mono">{fmtTs(Number((r as AuditLogEntry).timestamp))}</span>
+				<span class="caret" class:open={expanded === e.id}>▸</span>
+				<span class="mono">{fmtTs(Number(e.timestamp))}</span>
 			{:else if c.key === 'type'}
-				<span class="mono">{((r as AuditLogEntry).type)}</span>
+				<span class="mono">{e.type}</span>
 			{:else if c.key === 'resource_id'}
-				<span class="mono">{((r as AuditLogEntry).resource_id)}</span>
+				<span class="mono">{e.resource_id}</span>
 			{:else if c.key === 'actor'}
-				<span class="mono">{((r as AuditLogEntry).actor) ?? '—'}</span>
+				<span class="mono">{e.actor ?? '—'}</span>
 			{:else if c.key === 'auth_method'}
-				<StatusBadge status={(r as AuditLogEntry).auth_method} />
+				<StatusBadge status={e.auth_method} />
 			{:else if c.key === 'outcome'}
-				<StatusBadge status={(r as AuditLogEntry).outcome} />
-			{:else if c.key === '_expand'}
-				<button
-					class="btn btn-ghost btn-sm"
-					onclick={(e) => {
-						e.stopPropagation();
-						expanded = expanded === (r as AuditLogEntry).id ? null : (r as AuditLogEntry).id;
-					}}
-				>
-					{expanded === (r as AuditLogEntry).id ? '−' : '+'}
-				</button>
+				<StatusBadge status={e.outcome} />
 			{:else}
 				<span>{((r as Record<string, unknown>)[c.key] as string | null | undefined) ?? '—'}</span>
 			{/if}
 		{/snippet}
+		{#snippet detail(r)}
+			{@const e = r as AuditLogEntry}
+			{#if expanded === e.id}
+				<div class="detail">
+					<dl class="dl">
+						<dt>HTTP</dt>
+						<dd class="kv-value">{e.http_method ?? '—'} {e.http_path ?? ''}</dd>
+						<dt>Request id</dt>
+						<dd class="kv-value">{e.request_id ?? '—'}</dd>
+						<dt>Message</dt>
+						<dd>{e.message ?? '—'}</dd>
+					</dl>
+					{#if e.data_before !== undefined || e.data_after !== undefined}
+						<h3>Diff</h3>
+						<JsonDiff before={e.data_before} after={e.data_after} />
+					{/if}
+				</div>
+			{/if}
+		{/snippet}
 	</DataTable>
-
-	{#if expanded != null && log}
-		{@const entry = log.events.find((e) => e.id === expanded)}
-		{#if entry}
-			<div class="card">
-				<h2>Entry #{entry.id} — {entry.type}</h2>
-				<dl class="dl">
-					<dt>HTTP</dt>
-					<dd class="kv-value">{entry.http_method ?? '—'} {entry.http_path ?? ''}</dd>
-					<dt>Request id</dt>
-					<dd class="kv-value">{entry.request_id ?? '—'}</dd>
-					<dt>Message</dt>
-					<dd>{entry.message ?? '—'}</dd>
-				</dl>
-				{#if entry.data_before !== undefined}
-					<h3>Before</h3>
-					<JsonBlock value={entry.data_before} />
-				{/if}
-				{#if entry.data_after !== undefined}
-					<h3>After</h3>
-					<JsonBlock value={entry.data_after} />
-				{/if}
-			</div>
-		{/if}
-	{/if}
 </div>
 
 <style>
@@ -227,5 +216,27 @@
 		grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
 		gap: var(--sp-3);
 		align-items: end;
+	}
+	.caret {
+		display: inline-block;
+		width: 12px;
+		margin-right: 4px;
+		transition: transform 120ms;
+		color: var(--muted);
+	}
+	.caret.open {
+		transform: rotate(90deg);
+	}
+	.detail {
+		padding: var(--sp-2) var(--sp-3);
+		background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+		border-top: 1px solid var(--border);
+	}
+	.detail :global(h3) {
+		margin: var(--sp-2) 0 var(--sp-2);
+		font-size: 12.5px;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+		color: var(--muted);
 	}
 </style>
