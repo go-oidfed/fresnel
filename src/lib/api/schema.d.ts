@@ -1987,6 +1987,16 @@ export interface paths {
                     to?: components["parameters"]["StatsToParam"];
                     /** @description Maximum number of entries (1-100, default 10). */
                     limit?: components["parameters"]["StatsLimitParam"];
+                    /** @description Filter by HTTP status code (exact). */
+                    status?: components["parameters"]["StatsStatusFilterParam"];
+                    /** @description Filter by client IP address (exact). */
+                    client_ip?: components["parameters"]["StatsClientIPFilterParam"];
+                    /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+                    user_agent?: components["parameters"]["StatsUserAgentFilterParam"];
+                    /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+                    param_key?: components["parameters"]["StatsParamKeyFilterParam"];
+                    /** @description Parameter value matched together with param_key. */
+                    param_value?: components["parameters"]["StatsParamValueFilterParam"];
                 };
                 header?: never;
                 path?: never;
@@ -2038,6 +2048,16 @@ export interface paths {
                     to?: components["parameters"]["StatsToParam"];
                     /** @description Maximum number of entries (1-100, default 10). */
                     limit?: components["parameters"]["StatsLimitParam"];
+                    /** @description Filter by HTTP status code (exact). */
+                    status?: components["parameters"]["StatsStatusFilterParam"];
+                    /** @description Filter by client IP address (exact). */
+                    client_ip?: components["parameters"]["StatsClientIPFilterParam"];
+                    /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+                    user_agent?: components["parameters"]["StatsUserAgentFilterParam"];
+                    /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+                    param_key?: components["parameters"]["StatsParamKeyFilterParam"];
+                    /** @description Parameter value matched together with param_key. */
+                    param_value?: components["parameters"]["StatsParamValueFilterParam"];
                 };
                 header?: never;
                 path?: never;
@@ -2089,6 +2109,16 @@ export interface paths {
                     to?: components["parameters"]["StatsToParam"];
                     /** @description Maximum number of entries (1-100, default 10). */
                     limit?: components["parameters"]["StatsLimitParam"];
+                    /** @description Filter by HTTP status code (exact). */
+                    status?: components["parameters"]["StatsStatusFilterParam"];
+                    /** @description Filter by client IP address (exact). */
+                    client_ip?: components["parameters"]["StatsClientIPFilterParam"];
+                    /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+                    user_agent?: components["parameters"]["StatsUserAgentFilterParam"];
+                    /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+                    param_key?: components["parameters"]["StatsParamKeyFilterParam"];
+                    /** @description Parameter value matched together with param_key. */
+                    param_value?: components["parameters"]["StatsParamValueFilterParam"];
                 };
                 header?: never;
                 path?: never;
@@ -2140,6 +2170,16 @@ export interface paths {
                     to?: components["parameters"]["StatsToParam"];
                     /** @description Maximum number of entries (1-100, default 10). */
                     limit?: components["parameters"]["StatsLimitParam"];
+                    /** @description Filter by HTTP status code (exact). */
+                    status?: components["parameters"]["StatsStatusFilterParam"];
+                    /** @description Filter by client IP address (exact). */
+                    client_ip?: components["parameters"]["StatsClientIPFilterParam"];
+                    /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+                    user_agent?: components["parameters"]["StatsUserAgentFilterParam"];
+                    /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+                    param_key?: components["parameters"]["StatsParamKeyFilterParam"];
+                    /** @description Parameter value matched together with param_key. */
+                    param_value?: components["parameters"]["StatsParamValueFilterParam"];
                 };
                 header?: never;
                 path?: never;
@@ -2193,6 +2233,16 @@ export interface paths {
                     limit?: components["parameters"]["StatsLimitParam"];
                     /** @description Restrict to one federation endpoint type (e.g. fetch). */
                     endpoint?: string;
+                    /** @description Filter by HTTP status code (exact). */
+                    status?: components["parameters"]["StatsStatusFilterParam"];
+                    /** @description Filter by client IP address (exact). */
+                    client_ip?: components["parameters"]["StatsClientIPFilterParam"];
+                    /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+                    user_agent?: components["parameters"]["StatsUserAgentFilterParam"];
+                    /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+                    param_key?: components["parameters"]["StatsParamKeyFilterParam"];
+                    /** @description Parameter value matched together with param_key. */
+                    param_value?: components["parameters"]["StatsParamValueFilterParam"];
                 };
                 header?: never;
                 path?: never;
@@ -2247,6 +2297,16 @@ export interface paths {
                     endpoint?: string;
                     /** @description Aggregation interval. */
                     interval?: "minute" | "hour" | "day" | "week";
+                    /** @description Filter by HTTP status code (exact). */
+                    status?: components["parameters"]["StatsStatusFilterParam"];
+                    /** @description Filter by client IP address (exact). */
+                    client_ip?: components["parameters"]["StatsClientIPFilterParam"];
+                    /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+                    user_agent?: components["parameters"]["StatsUserAgentFilterParam"];
+                    /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+                    param_key?: components["parameters"]["StatsParamKeyFilterParam"];
+                    /** @description Parameter value matched together with param_key. */
+                    param_value?: components["parameters"]["StatsParamValueFilterParam"];
                 };
                 header?: never;
                 path?: never;
@@ -2299,6 +2359,16 @@ export interface paths {
                     to?: components["parameters"]["StatsToParam"];
                     /** @description Restrict to one federation endpoint type. */
                     endpoint?: string;
+                    /** @description Filter by HTTP status code (exact). */
+                    status?: components["parameters"]["StatsStatusFilterParam"];
+                    /** @description Filter by client IP address (exact). */
+                    client_ip?: components["parameters"]["StatsClientIPFilterParam"];
+                    /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+                    user_agent?: components["parameters"]["StatsUserAgentFilterParam"];
+                    /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+                    param_key?: components["parameters"]["StatsParamKeyFilterParam"];
+                    /** @description Parameter value matched together with param_key. */
+                    param_value?: components["parameters"]["StatsParamValueFilterParam"];
                 };
                 header?: never;
                 path?: never;
@@ -4265,6 +4335,16 @@ export interface components {
         StatsToParam: string;
         /** @description Maximum number of entries (1-100, default 10). */
         StatsLimitParam: number;
+        /** @description Filter by HTTP status code (exact). */
+        StatsStatusFilterParam: number;
+        /** @description Filter by client IP address (exact). */
+        StatsClientIPFilterParam: string;
+        /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+        StatsUserAgentFilterParam: string;
+        /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+        StatsParamKeyFilterParam: string;
+        /** @description Parameter value matched together with param_key. */
+        StatsParamValueFilterParam: string;
         /** @description Optional message (at most 1000 characters) recorded in the audit log for the change (and in the subordinate event log for subordinate changes). Accepted by all mutating requests (POST, PUT, PATCH, DELETE). */
         AuditMessageParam: string;
         /** @description The id of the subordinate */
@@ -7453,6 +7533,16 @@ export interface operations {
                 from?: string;
                 /** @description End of the time range (RFC3339 or YYYY-MM-DD). */
                 to?: string;
+                /** @description Filter by HTTP status code (exact). */
+                status?: components["parameters"]["StatsStatusFilterParam"];
+                /** @description Filter by client IP address (exact). */
+                client_ip?: components["parameters"]["StatsClientIPFilterParam"];
+                /** @description Filter by user agent string (exact). Only ranges within the detailed-log retention window have per-request data to filter. */
+                user_agent?: components["parameters"]["StatsUserAgentFilterParam"];
+                /** @description Filter by captured query parameter name (exact). Combine with param_value for a specific value; a bare key matches any value. */
+                param_key?: components["parameters"]["StatsParamKeyFilterParam"];
+                /** @description Parameter value matched together with param_key. */
+                param_value?: components["parameters"]["StatsParamValueFilterParam"];
             };
             header?: never;
             path?: never;

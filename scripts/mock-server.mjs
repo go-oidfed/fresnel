@@ -104,47 +104,91 @@ function statsRange(q) {
 
 const statsHours = (fromMs, toMs) => Math.max((toMs - fromMs) / 3600e3, 1);
 
-function statsSummaryBody(fromMs, toMs) {
+// Server-side filter, mirroring the lighthouse /stats filter query params
+// (status, client_ip, user_agent, param_key, param_value). Each dimension
+// narrows the generated window views deterministically so the UI can
+// demonstrate per-request (detailed-window) filtering.
+const STATUS_SHARE = { 200: 0.972, 404: 0.0168, 429: 0.0112, 500: 0.006 };
+function statsFilterState(q) {
+	const uaShare = q.user_agent ? 1 / STATS_UAS.length : 1;
+	const ipShare = q.client_ip ? 1 / STATS_CLIENTS.length : 1;
+	const paramShare = q.param_key ? (q.param_value ? 0.12 : 0.45) : 1;
+	let status = null;
+	let statusFactor = 1;
+	if (q.status) {
+		const s = Number(q.status);
+		if (STATUS_SHARE[s] !== undefined) { status = s; statusFactor = STATUS_SHARE[s] / 0.972; }
+	}
+	const shareOf = (d) => (d === 'status' ? statusFactor : d === 'ua' ? uaShare : d === 'ip' ? ipShare : paramShare);
+	const totalFactor = statusFactor * uaShare * ipShare * paramShare;
+	return {
+		status, ua: q.user_agent || null, ip: q.client_ip || null,
+		pkey: q.param_key || null, pvalue: q.param_value || null, totalFactor,
+		// scale omitting the shares of the listed dimension(s)
+		scale: (...skip) => totalFactor / skip.reduce((a, d) => a * shareOf(d), 1)
+	};
+}
+
+function statsSummaryBody(fromMs, toMs, q = {}) {
 	const hours = statsHours(fromMs, toMs);
-	const total = Math.max(Math.floor(hours * 137.4), 10);
-	const errors = Math.floor(total * 0.028);
+	const st = statsFilterState(q);
+	const total = Math.max(Math.floor(hours * 137.4 * st.totalFactor), 1);
+	const errors = st.status !== null ? (st.status >= 400 ? total : 0) : Math.floor(total * 0.028);
 	const spread = (n, weights) => {
 		const sum = weights.reduce((a, b) => a + b, 0);
 		return Object.fromEntries(weights.map((w, i) => [STATS_ENDPOINTS[i], Math.max(Math.floor((n * w) / sum), 1)]));
 	};
+	const requests_by_status =
+		st.status !== null
+			? { [st.status]: total }
+			: { '200': total - errors, '404': Math.floor(errors * 0.6), '429': errors - Math.floor(errors * 0.6) };
 	return {
 		total_requests: total,
 		total_errors: errors,
-		error_rate: Number((errors / total).toFixed(4)),
+		error_rate: total ? Number((errors / total).toFixed(4)) : 0,
 		avg_latency_ms: 41.7,
 		p50_latency_ms: 28,
 		p95_latency_ms: 214,
 		p99_latency_ms: 486,
-		unique_clients: Math.ceil(hours / 3) + 40,
-		unique_user_agents: 17,
-		requests_by_status: { '200': total - errors, '404': Math.floor(errors * 0.6), '429': errors - Math.floor(errors * 0.6) },
+		unique_clients: st.ip !== null ? 1 : Math.max(Math.ceil((Math.ceil(hours / 3) + 40) * st.totalFactor), 1),
+		unique_user_agents: st.ua !== null ? 1 : Math.max(Math.floor(17 * st.totalFactor), 1),
+		requests_by_status,
 		requests_by_endpoint: spread(total, [44, 26, 15, 10, 5])
 	};
 }
 
-function topEntries(values, fromMs, toMs, limit) {
+function topEntries(values, fromMs, toMs, limit, st, listDim) {
 	const base = Math.floor(statsHours(fromMs, toMs) * 40);
-	return values.map((v, i) => ({ value: v, count: Math.max(base - i * 7, 3) })).slice(0, limit);
+	let src = values;
+	let factor = st.scale();
+	if (listDim === 'ua' && st.ua !== null) {
+		src = values.includes(st.ua) ? [st.ua] : [];
+		factor = st.scale('status', 'ip', 'param'); // the whole remaining volume is this one agent
+	} else if (listDim === 'ip' && st.ip !== null) {
+		src = values.includes(st.ip) ? [st.ip] : [];
+		factor = st.scale('status', 'ua', 'param');
+	} else if (listDim === 'params' && st.pkey) {
+		src = values.filter((v) => v.startsWith(st.pkey + '=') && (!st.pvalue || v.split('=')[1] === st.pvalue));
+		factor = st.scale('status', 'ua', 'ip');
+	}
+	return src.map((v, i) => ({ value: v, count: Math.max(Math.floor((base - i * 7) * factor), 1) })).slice(0, limit);
 }
 
-function statsTimeseries(fromMs, toMs, interval, endpoint) {
+function statsTimeseries(fromMs, toMs, interval, endpoint, q = {}) {
+	const st = statsFilterState(q);
 	const stepMs = interval === 'minute' ? 60e3 : interval === 'day' ? 86400e3 : interval === 'week' ? 7 * 86400e3 : 3600e3;
 	// Scope the volume to a single endpoint when requested (drill-down view).
 	const wf = endpoint ? 0.4 + Math.max(STATS_ENDPOINTS.indexOf(endpoint), 0) * 0.12 : 1;
 	const pts = [];
 	for (let t = fromMs; t <= toMs; t += stepMs) {
 		const k = Math.floor(t / 3600e3);
+		const volume = Math.max(Math.floor((60 + ((k * 37) % 480)) * wf * st.totalFactor), 1);
 		pts.push({
 			timestamp: new Date(t).toISOString(),
-			request_count: Math.max(Math.floor((60 + ((k * 37) % 480)) * wf), 1),
+			request_count: volume,
 			// A small, always-present error rate so the error series is visible
 			// across any window (real traffic usually has some failures).
-			error_count: Math.max(Math.floor((60 + ((k * 37) % 480)) * wf * 0.02), 1),
+			error_count: st.status !== null ? (st.status >= 400 ? Math.max(Math.floor(volume * 0.02), 1) : 0) : Math.max(Math.floor(volume * 0.02), 1),
 			avg_latency_ms: 25 + ((k * 7) % 60)
 		});
 	}
@@ -429,11 +473,14 @@ const server = http.createServer(async (req, res) => {
 
 	if (!authOk(req)) return err(res, 401, 'invalid_request', 'authentication failed');
 
-	// stats (deterministic mock data; from/to defaults to the last 24 hours)
+	// stats (deterministic mock data; from/to defaults to the last 24 hours).
+	// Window views honor the server-side filter query params (status,
+	// client_ip, user_agent, param_key, param_value); /stats/daily is
+	// rollup-backed and ignores them, like the real backend.
 	if (rp.startsWith('/stats')) {
 		if (rp === '/stats/summary' && m === 'GET') {
 			const [f, t] = statsRange(q);
-			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), summary: statsSummaryBody(f, t) });
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), summary: statsSummaryBody(f, t, q) });
 		}
 		const topHit = rp.match(/^\/stats\/top\/([a-z-]+)$/);
 		if (topHit && m === 'GET') {
@@ -446,12 +493,13 @@ const server = http.createServer(async (req, res) => {
 				key === 'countries' ? STATS_COUNTRIES :
 				key === 'params' ? STATS_PARAMS : STATS_UAS;
 			const field = key === 'user-agents' ? 'user_agents' : key;
-			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), limit, [field]: topEntries(src, f, t, limit) });
+			const listDim = key === 'user-agents' ? 'ua' : key === 'clients' ? 'ip' : key === 'params' ? 'params' : null;
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), limit, [field]: topEntries(src, f, t, limit, statsFilterState(q), listDim) });
 		}
 		if (rp === '/stats/timeseries' && m === 'GET') {
 			const [f, t] = statsRange(q);
 			const interval = ['minute', 'day', 'week'].includes(q.interval) ? q.interval : 'hour';
-			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), interval, timeseries: statsTimeseries(f, t, interval, q.endpoint) });
+			return json(res, 200, { from: new Date(f).toISOString(), to: new Date(t).toISOString(), interval, timeseries: statsTimeseries(f, t, interval, q.endpoint, q) });
 		}
 		if (rp === '/stats/latency' && m === 'GET') {
 			const [f, t] = statsRange(q);
