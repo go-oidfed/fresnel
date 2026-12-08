@@ -395,7 +395,7 @@
 				>
 					{#snippet cell(c, r)}
 						{#if c.key === '_del'}
-							<button class="btn btn-danger btn-sm" onclick={() => removeKey((r as Jwk).kid)}>✕</button>
+							<ConfirmAction label="Delete key" confirmLabel="Delete" size="sm" onConfirm={() => removeKey((r as Jwk).kid)} icon="🗑" />
 						{:else}
 							<span class="mono">{((r as Record<string, unknown>)[c.key] as string | null | undefined) ?? '—'}</span>
 						{/if}

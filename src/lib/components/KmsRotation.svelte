@@ -4,6 +4,7 @@
 	import { apiFetch } from '$lib/api/client';
 	import { ApiError } from '$lib/api/errors';
 	import ApiErrorBanner from './ApiErrorBanner.svelte';
+	import ConfirmAction from './ConfirmAction.svelte';
 	import JsonDocEditor from './JsonDocEditor.svelte';
 	import type { KMSRotationOptions } from '$lib/api/types';
 
@@ -47,10 +48,13 @@
 			<input class="checkbox" type="checkbox" bind:checked={revokeOld} />
 			Revoke old key instead of expiring (<code>revoke=true</code>)
 		</label>
-		<button class="btn btn-danger btn-sm" onclick={rotate} disabled={rotateBusy}>
-			{#if rotateBusy}<span class="spinner"></span>{/if}
-			⟳ Rotate now (POST /kms/rotate)
-		</button>
+		<ConfirmAction
+			label="Rotate now"
+			confirmLabel="Rotate"
+			onConfirm={rotate}
+			busy={rotateBusy}
+			icon="⟳"
+		/>
 	</div>
 	<div class="pad">
 		<JsonDocEditor title="Rotation options" noun="rotation options" load={loadOptions} save={saveOptions} />
