@@ -71,7 +71,17 @@
 			label: 'Self-issuance spec',
 			type: 'json',
 			rows: 5,
-			jsonHint: '{"lifetime":86400,"logo_uri":"https://…","additional_claims":{}}'
+			jsonHint: '{"lifetime":86400,"logo_uri":"https://…","additional_claims":{}}',
+			jsonSchema: {
+				closed: true,
+				fields: [
+					{ key: 'lifetime' },
+					{ key: 'ref' },
+					{ key: 'logo_uri' },
+					{ key: 'additional_claims' },
+					{ key: 'include_extra_claims_in_info' }
+				]
+			}
 		}
 	];
 import { onMount } from 'svelte';

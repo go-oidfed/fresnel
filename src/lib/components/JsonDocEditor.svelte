@@ -5,7 +5,8 @@
 	import { ApiError } from '$lib/api/errors';
 	import ApiErrorBanner from './ApiErrorBanner.svelte';
 	import ConfirmAction from './ConfirmAction.svelte';
-	import { tick } from 'svelte';
+	import JsonFormEditor from './JsonFormEditor.svelte';
+	import JsonRawEditor from './JsonRawEditor.svelte';
 
 	let {
 		title,
@@ -15,7 +16,10 @@
 		remove,
 		reloadKey = '',
 		suggestions = [],
-		onSaved = () => {}
+		onSaved = () => {},
+		keyHints,
+		defaultValueType,
+		arrayItemType
 	}: {
 		title: string;
 		noun?: string;
@@ -28,6 +32,12 @@
 		suggestions?: string[];
 		/** Called after a successful save (PUT/PATCH) or reset. */
 		onSaved?: () => void;
+		/** Context-aware key suggestions for the guided form's add-key flow. */
+		keyHints?: (path: string) => string[];
+		/** Default type for a newly added key in the guided form. */
+		defaultValueType?: (path: string, key: string) => import('../json-type').JsonType;
+		/** Element type to use when adding an item to an array in the guided form. */
+		arrayItemType?: (path: string) => import('../json-type').JsonType;
 	} = $props();
 
 	let text = $state('');
@@ -39,74 +49,7 @@
 	let message = $state<string | null>(null);
 	let parseError = $state<string | null>(null);
 
-	// JSON key autocomplete (empty suggestions disabling it).
-	let taEl = $state<HTMLTextAreaElement | null>(null);
-	let matches = $state<string[]>([]);
-	let selIdx = $state(0);
-
-	/** The unclosed `"partial` (if any) before the caret, or null. */
-	function currentPartial(): { qStart: number; q: string } | null {
-		const el = taEl;
-		if (!el) return null;
-		const pos = el.selectionStart;
-		const before = el.value.slice(0, pos);
-		const m = /"([^"]*)$/.exec(before);
-		if (!m) return null;
-		return { qStart: pos - m[1].length, q: m[1] };
-	}
-
-	function onEdit(): void {
-		dirty = true;
-		if (!suggestions.length) {
-			matches = [];
-			return;
-		}
-		const p = currentPartial();
-		if (!p || p.q.length === 0) {
-			matches = [];
-			return;
-		}
-		const q = p.q.toLowerCase();
-		matches = suggestions.filter((s) => s.toLowerCase().startsWith(q));
-		selIdx = 0;
-	}
-
-	async function applyMatch(key: string): Promise<void> {
-		const el = taEl;
-		if (!el) return;
-		const pos = el.selectionStart;
-		const before = el.value.slice(0, pos);
-		const after = el.value.slice(pos);
-		// qStart is the start of the partial key (right after the opening quote).
-		// Keep everything up to and including the quote (slice(0, qStart)), drop the
-		// partial, then append the full key and a closing quote.
-		const qStart = pos - (/"([^"]*)$/.exec(before)?.[1].length ?? 0);
-		text = `${before.slice(0, qStart)}${key}"${after}`;
-		matches = [];
-		dirty = true;
-		await tick();
-		el.focus();
-		const caret = qStart + key.length + 1; // after the closing quote
-		el.selectionStart = el.selectionEnd = caret;
-	}
-
-	function onKeyDown(e: KeyboardEvent): void {
-		if (!matches.length) return;
-		if (e.key === 'ArrowDown') {
-			e.preventDefault();
-			selIdx = (selIdx + 1) % matches.length;
-		} else if (e.key === 'ArrowUp') {
-			e.preventDefault();
-			selIdx = (selIdx - 1 + matches.length) % matches.length;
-		} else if (e.key === 'Enter' || e.key === 'Tab') {
-			e.preventDefault();
-			applyMatch(matches[selIdx]);
-		} else if (e.key === 'Escape') {
-			e.preventDefault();
-			matches = [];
-		}
-	}
-
+	// JSON key autocomplete lives in JsonRawEditor.
 	function removeLabel(): string {
 		if (noun === 'constraints') return 'Delete constraints';
 		if (noun === 'metadata') return 'Delete metadata';
@@ -145,6 +88,22 @@
 			parseError = e instanceof Error ? e.message : String(e);
 			return undefined;
 		}
+	}
+
+	// Guided form vs raw JSON view (form is the default).
+	let viewMode = $state<'form' | 'raw'>('form');
+	const parsedDoc = $derived.by(() => {
+		if (text.trim() === '') return null;
+		try {
+			return JSON.parse(text);
+		} catch {
+			return null;
+		}
+	});
+	function onFormChange(v: unknown): void {
+		text = v === null || v === undefined ? '' : JSON.stringify(v, null, 2);
+		parseError = null;
+		dirty = true;
 	}
 
 	async function run(method: 'PUT' | 'PATCH'): Promise<void> {
@@ -194,39 +153,31 @@
 	{#if loading}
 		<div class="row"><span class="spinner"></span><span class="muted">Loading…</span></div>
 	{:else if loaded}
-		<div class="rel">
-			<textarea
-				class="textarea"
-				rows="12"
-				bind:this={taEl}
-				bind:value={text}
-				oninput={onEdit}
-				onkeydown={onKeyDown}
-				onblur={() => {
-					matches = [];
-					parse();
-				}}
-			></textarea>
-			{#if matches.length > 0}
-				<ul class="suggests" role="listbox">
-					{#each matches as m, i (m)}
-						<li role="presentation">
-							<button
-								type="button"
-								class="opt"
-								class:active={i === selIdx}
-								role="option"
-								aria-selected={i === selIdx}
-								tabindex="-1"
-								onmousedown={(e) => e.preventDefault()}
-								onclick={() => applyMatch(m)}
-							>{m}</button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
+		<div class="viewbar">
+			<span class="mode-label">{viewMode === 'form' ? 'Guided form' : 'Raw JSON'}</span>
+			<div class="seg" role="group" aria-label="Editor mode">
+				<button type="button" class="seg-btn" class:active={viewMode === 'form'} onclick={() => (viewMode = 'form')}>Form</button>
+				<button type="button" class="seg-btn" class:active={viewMode === 'raw'} onclick={() => (viewMode = 'raw')}>Raw JSON</button>
+			</div>
 		</div>
-		{#if parseError}<div class="perr">JSON: {parseError}</div>{/if}
+		{#if viewMode === 'form'}
+			<div class="formwrap">
+				<JsonFormEditor value={parsedDoc} onchange={onFormChange} {keyHints} {defaultValueType} {arrayItemType} />
+			</div>
+		{:else}
+			<JsonRawEditor
+				value={text}
+				onchange={(t) => {
+					text = t;
+					dirty = true;
+				}}
+				onblur={parse}
+				{keyHints}
+				{suggestions}
+				rows={12}
+			/>
+			{#if parseError}<div class="perr">JSON: {parseError}</div>{/if}
+		{/if}
 		<div class="actions">
 			<button class="btn btn-accent btn-sm" onclick={() => run('PUT')} disabled={busy || !!parseError} title="Full replacement; omitted fields reset">
 				PUT · replace
@@ -280,45 +231,45 @@
 		font-family: var(--mono);
 		margin-top: var(--sp-1);
 	}
-	.rel {
-		position: relative;
+	.viewbar {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: var(--sp-2);
+		margin-bottom: var(--sp-2);
 	}
-	.suggests {
-		position: absolute;
-		top: calc(100% + 4px);
-		left: 0;
-		right: 0;
-		z-index: 20;
-		background: var(--surface-2);
+	.mode-label {
+		font-size: 11px;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+		color: var(--muted);
+		font-weight: 600;
+	}
+	.seg {
+		display: inline-flex;
 		border: 1px solid var(--border);
 		border-radius: var(--r-sm);
-		box-shadow: 0 8px 24px #00000066;
-		list-style: none;
-		margin: 0;
-		padding: var(--sp-1);
-		max-height: 180px;
-		overflow-y: auto;
+		overflow: hidden;
 	}
-	.suggests li {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.suggests .opt {
-		width: 100%;
-		text-align: left;
+	.seg-btn {
 		background: none;
 		border: none;
-		padding: 4px 8px;
+		color: var(--muted);
 		cursor: pointer;
-		font-family: var(--mono);
 		font-size: 12px;
-		color: var(--fg);
-		border-radius: 4px;
+		padding: 3px 10px;
 	}
-	.suggests .opt.active {
+	.seg-btn.active {
 		background: var(--accent-dim);
 		color: var(--fg);
+	}
+	.formwrap {
+		max-height: 440px;
+		overflow: auto;
+		border: 1px solid var(--border);
+		border-radius: var(--r-sm);
+		padding: var(--sp-2);
+		background: var(--surface);
 	}
 	.note {
 		font-size: 12px;

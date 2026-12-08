@@ -7,6 +7,7 @@
 	//  - json fields must parse; empty json is omitted
 	//  - `nullable` fields gain a "clear" checkbox that sends null
 	import EligibilityEditor from './EligibilityEditor.svelte';
+	import JsonFormEditor from './JsonFormEditor.svelte';
 	import { ApiError } from '$lib/api/errors';
 	import type { EligibilityConfig } from '$lib/api/types';
 
@@ -25,6 +26,8 @@
 		secret?: boolean;
 		itemType?: 'text' | 'number';
 		jsonHint?: string;
+		/** Shape hint for the guided JSON editor (closed object + known/required keys). */
+		jsonSchema?: { closed?: boolean; fields?: { key: string; required?: boolean }[] };
 	}
 
 	export interface FormConfig {
@@ -122,18 +125,14 @@
 		return JSON.parse(text);
 	}
 
-	/** On blur, cross-check a JSON field's text parses; empty text is allowed. */
-	function validateJson(name: string): void {
+	/** Best-effort parse of a JSON field's draft text for the guided editor. */
+	function parsedJson(name: string): unknown {
 		const t = (draft[name + '__json'] as string) ?? '';
-		if (t.trim() === '') {
-			delete errors[name];
-			return;
-		}
+		if (t.trim() === '') return null;
 		try {
-			JSON.parse(t);
-			delete errors[name];
-		} catch (e) {
-			errors[name] = `Invalid JSON: ${e instanceof Error ? e.message : String(e)}`;
+			return JSON.parse(t);
+		} catch {
+			return null;
 		}
 	}
 
@@ -242,14 +241,18 @@
 				</span>
 
 				{#if f.type === 'json'}
-					<textarea
-						class="textarea"
-						rows={f.rows ?? 7}
-						placeholder={f.jsonHint}
-						bind:value={draft[f.name + '__json'] as string}
-						onblur={() => validateJson(f.name)}
-						oninput={() => delete errors[f.name]}
-					></textarea>
+					<JsonFormEditor
+						value={parsedJson(f.name)}
+						schema={f.jsonSchema}
+						onchange={(v) => {
+							if (v === null || v === undefined || (typeof v === 'object' && Object.keys(v as object).length === 0 && !Array.isArray(v))) {
+								draft[f.name + '__json'] = '';
+							} else {
+								draft[f.name + '__json'] = JSON.stringify(v, null, 2);
+							}
+							delete errors[f.name];
+						}}
+					/>
 				{:else if f.type === 'eligibility'}
 					<EligibilityEditor
 						value={draft[f.name] as EligibilityConfig | null}
@@ -353,6 +356,9 @@
 		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
 		gap: var(--sp-4);
 		align-items: start;
+	}
+	.full {
+		grid-column: 1 / -1;
 	}
 	.lbl {
 		display: flex;
