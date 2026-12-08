@@ -106,6 +106,18 @@
 		dirty = true;
 	}
 
+	/**
+	 * Empty the editor for a fresh start (local only; `revert` restores the
+	 * stored document). Useful for building a PATCH payload: with JSON Merge
+	 * Patch, keys absent from the sent object keep their current values, so a
+	 * cleared form lets the user provide only the keys that should change.
+	 */
+	function clearForm(): void {
+		text = '{}';
+		parseError = null;
+		dirty = true;
+	}
+
 	async function run(method: 'PUT' | 'PATCH'): Promise<void> {
 		const doc = parse();
 		if (doc === undefined) return;
@@ -197,6 +209,14 @@
 			{#if dirty}
 				<button class="btn btn-ghost btn-sm" onclick={reload} disabled={busy} title="Discard local edits">revert</button>
 			{/if}
+			<button
+				class="btn btn-ghost btn-sm"
+				onclick={clearForm}
+				disabled={busy}
+				title="Clear all data from the form. With PATCH, only the keys you add are sent — unlisted keys keep their current values. Set a value to null to delete it."
+			>
+				Clear form
+			</button>
 		</div>
 		<div class="muted note">PUT replaces the whole resource (omitted fields reset); PATCH merges (RFC 7386).</div>
 	{/if}
