@@ -30,8 +30,15 @@
 		if (!isAuthenticated() && page.url.pathname !== '/login') goto('/login', { replaceState: true });
 	});
 
+	// Load /info once per app start. Do NOT auto-retry: loadInfo() sets
+	// loading=false on failure, which would re-trigger this effect and hot-loop
+	// the API (every failed attempt re-fires the request — hundreds per second,
+	// each with a CORS preflight). Explicit reloads exist: the login submit and
+	// the About page's Refresh button (both loadInfo(true)).
+	let infoRequested = false;
 	$effect(() => {
-		if (showSidebar && !infoState.loading) {
+		if (showSidebar && !infoState.loading && !infoRequested) {
+			infoRequested = true;
 			loadInfo().catch(() => {
 				/* error shown in Instance nav/About pages */
 			});
