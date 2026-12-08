@@ -75,11 +75,11 @@
 			jsonSchema: {
 				closed: true,
 				fields: [
-					{ key: 'lifetime' },
+					{ key: 'lifetime', type: 'number' },
 					{ key: 'ref' },
 					{ key: 'logo_uri' },
-					{ key: 'additional_claims' },
-					{ key: 'include_extra_claims_in_info' }
+					{ key: 'additional_claims', type: 'object' },
+					{ key: 'include_extra_claims_in_info', type: 'boolean' }
 				]
 			}
 		}

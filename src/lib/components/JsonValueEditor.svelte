@@ -24,7 +24,7 @@
 		value: unknown;
 		onchange: (v: unknown) => void;
 		depth?: number;
-		known?: { key: string; required?: boolean }[];
+		known?: { key: string; required?: boolean; type?: JsonType }[];
 		closed?: boolean;
 		path?: string;
 		/** Context-aware key suggestions for adding keys at a given path. */
@@ -42,6 +42,14 @@
 	let newKey = $state('');
 	let newKeyType = $state('');
 	let newKeyValue = $state('');
+
+	// For closed objects: the known optional keys that are currently absent
+	// (removed), which may be re-added — the only additions a closed object allows.
+	let availableKnown = $derived.by(() => {
+		if (!known) return [];
+		const o = isObj(value) ? value : {};
+		return known.filter((f) => !(f.key in o));
+	});
 
 	function isObj(v: unknown): v is Record<string, unknown> {
 		return !!v && typeof v === 'object' && !Array.isArray(v);
@@ -70,6 +78,9 @@
 	}
 	function req(key: string): boolean {
 		return !!known?.find((f) => f.key === key)?.required;
+	}
+	function knownType(key: string): JsonType | null {
+		return known?.find((f) => f.key === key)?.type ?? null;
 	}
 	function orderedEntries(o: Record<string, unknown>): [string, unknown][] {
 		const keys = Object.keys(o);
@@ -127,7 +138,7 @@
 		const k = newKey.trim();
 		if (!k) return;
 		const explicit = (newKeyType || '') as JsonType | '';
-		const t = explicit || inferType(newKeyValue) || defaultValueType?.(path, k) || 'string';
+		const t = explicit || inferType(newKeyValue) || knownType(k) || defaultValueType?.(path, k) || 'string';
 		let v: unknown;
 		if (explicit) {
 			v = blankOf(t);
@@ -179,7 +190,19 @@
 	</select>
 {/snippet}
 
-{#if isObj(value)}
+{#snippet addTypeSel()}
+	<select class="type-sel" bind:value={newKeyType}>
+		<option value="">auto</option>
+		<option value="object">object</option>
+		<option value="array">array</option>
+		<option value="string">string</option>
+		<option value="number">number</option>
+		<option value="boolean">boolean</option>
+		<option value="null">null</option>
+	</select>
+{/snippet}
+
+{#if isObj(value) || ((value === null || value === undefined) && (closed || known))}
 	<div class="obj">
 		<div class="head">
 			<span class="kicker">object</span>
@@ -194,11 +217,11 @@
 			<textarea class="raw" rows="4" bind:value={rawText} onblur={applyRaw}></textarea>
 			{#if rawErr}<div class="err">{rawErr}</div>{/if}
 		{:else}
-			{#each orderedEntries(value) as [k, v] (k)}
+			{#each orderedEntries(value ?? {}) as [k, v] (k)}
 				<div class="row">
 					<div class="key" title={k}>{k}{#if req(k)}<span class="req">*</span>{/if}</div>
 					<div class="val">
-						<JsonValueEditor value={v} onchange={(nv) => onchange({ ...(value as Record<string, unknown>), [k]: nv })} depth={depth + 1} known={known} closed={closed} path={childPath(k)} {keyHints} {defaultValueType} {arrayItemType} />
+						<JsonValueEditor value={v} onchange={(nv) => onchange({ ...(value as Record<string, unknown>), [k]: nv })} depth={depth + 1} path={childPath(k)} {keyHints} {defaultValueType} {arrayItemType} />
 					</div>
 					{#if !req(k)}
 						<button type="button" class="x" title={`Remove ${k}`} onclick={() => removeKey(k)}>×</button>
@@ -208,15 +231,7 @@
 			{#if !closed}
 				<div class="addrow">
 					<input class="input" list={hintListId} placeholder="new key" bind:value={newKey} />
-					<select class="type-sel" bind:value={newKeyType}>
-						<option value="">auto</option>
-						<option value="object">object</option>
-						<option value="array">array</option>
-						<option value="string">string</option>
-						<option value="number">number</option>
-						<option value="boolean">boolean</option>
-						<option value="null">null</option>
-					</select>
+					{@render addTypeSel()}
 					<input class="input mono" placeholder="value (auto type)" bind:value={newKeyValue} />
 					<button type="button" class="btn btn-ghost btn-sm" onclick={addKey}>add</button>
 					{#if keyHints?.(path)?.length}
@@ -224,6 +239,16 @@
 							{#each keyHints?.(path) ?? [] as s (s)}<option value={s}></option>{/each}
 						</datalist>
 					{/if}
+				</div>
+			{:else if availableKnown.length > 0}
+				<div class="addrow">
+					<select class="input" bind:value={newKey}>
+						<option value="">add allowed key…</option>
+						{#each availableKnown as f (f.key)}<option value={f.key}>{f.key}</option>{/each}
+					</select>
+					{@render addTypeSel()}
+					<input class="input mono" placeholder="value (auto type)" bind:value={newKeyValue} />
+					<button type="button" class="btn btn-ghost btn-sm" onclick={addKey}>add</button>
 				</div>
 			{/if}
 		{/if}

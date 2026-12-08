@@ -26,8 +26,8 @@
 		secret?: boolean;
 		itemType?: 'text' | 'number';
 		jsonHint?: string;
-		/** Shape hint for the guided JSON editor (closed object + known/required keys). */
-		jsonSchema?: { closed?: boolean; fields?: { key: string; required?: boolean }[] };
+		/** Shape hint for the guided JSON editor (closed object + known/required keys, optional per-key type for auto defaults). */
+		jsonSchema?: { closed?: boolean; fields?: { key: string; required?: boolean; type?: import('../json-type').JsonType }[] };
 	}
 
 	export interface FormConfig {
