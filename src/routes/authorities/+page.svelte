@@ -53,19 +53,45 @@
 	async function del(h: AuthorityHint | null): Promise<void> {
 		if (!h) return;
 		await apiFetch<void>('DELETE', `/authorities/${h.id}`);
+		editing = null;
 		load();
 	}
 
 	const FIELDS: FieldConfig[] = [
-		{ name: 'entity_id', label: 'Entity ID', required: true, placeholder: 'https://authority.example.org' },
-		{ name: 'description', label: 'Description' },
+		{
+			name: 'entity_id',
+			label: 'Entity ID',
+			required: true,
+			placeholder: 'https://authority.example.org',
+			helper: 'Entity identifier of the authority (superior) as an https URL.'
+		},
+		{
+			name: 'description',
+			label: 'Description',
+			helper: 'Optional free-text description of this authority.'
+		},
 		{
 			name: 'jwks_sync',
 			label: 'JWKS sync',
 			type: 'json',
 			rows: 5,
 			nullable: true,
-			jsonHint: '{"mode":"trigger","timeout":20}'
+			jsonHint: '{"mode":"trigger","timeout":20}',
+			helper: 'Notify this authority (superior) when this instance’s federation keys rotate. Empty = no outbound sync notification.',
+			jsonSchema: {
+				closed: true,
+				fields: [
+					{
+						key: 'mode',
+						type: 'string',
+						required: true,
+						helper: 'none = off; push = POST a signed JWK Set to the superior; trigger = POST this entity_id to the superior (private_key_jwt).'
+					},
+					{ key: 'jwt_lifetime', type: 'number', helper: 'Lifetime (s) of the signed JWKS JWT in push mode. Default 600. Ignored in other modes.' },
+					{ key: 'timeout', type: 'number', helper: 'HTTP client timeout (s) for the sync request. Default 20.' },
+					{ key: 'headers', type: 'object', helper: 'Additional HTTP headers set on the sync request.' }
+				]
+			}
 		}
 	];
 import { onMount } from 'svelte';
@@ -119,7 +145,7 @@ onMount(() => {
 		<div class="modal-backdrop" role="presentation">
 			<div class="modal">
 				<div class="modal-head">
-					<h2>{creating ? 'Add authority hint' : `Edit authority hint ${editing?.id ?? ''}`}</h2>
+					<h2>{creating ? 'Add Authority Hint' : `Edit Authority Hint ${editing?.id ?? ''}`}</h2>
 					<button class="btn btn-ghost btn-sm" onclick={() => ((creating = false), (editing = null))}>✕</button>
 				</div>
 				<RecordForm

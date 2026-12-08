@@ -51,6 +51,8 @@ export interface NavEntry {
 	href: string;
 	label: string;
 	feature: Feature | null; // null = always shown
+	/** Visually indent the entry as a sub-item under the preceding entry. */
+	indent?: boolean;
 }
 
 export interface NavGroup {
@@ -71,7 +73,7 @@ export const NAV: NavGroup[] = [
 		title: 'Own Entity',
 		items: [
 			{ href: '/entity-config', label: 'Entity Config', feature: 'entity_configuration' },
-			{ href: '/entity-config/trust-marks', label: 'Entity Config · Trust Marks', feature: 'published_trust_marks' },
+			{ href: '/entity-config/trust-marks', label: 'Trust Marks', feature: 'published_trust_marks', indent: true },
 			{ href: '/authorities', label: 'Authorities', feature: 'authority_hints' },
 			{ href: '/keys', label: 'Keys · KMS', feature: 'keys' },
 			{ href: '/federation-endpoints', label: 'Federation Endpoints', feature: 'federation_endpoints' },

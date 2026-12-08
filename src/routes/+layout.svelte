@@ -88,12 +88,14 @@
 									href={item.href}
 									class:active={page.url.pathname === item.href ||
 										(item.href !== '/' && page.url.pathname.startsWith(item.href))}
+									class:nav-sub={item.indent}
 								>
 									{item.label}
 								</a>
 							{:else if featureState(item.feature) === 'disabled'}
 								<span
 									class="nav-disabled"
+									class:nav-sub={item.indent}
 									title="Supported by this software, but not enabled on this instance"
 								>
 									<span>{item.label}</span>
@@ -214,6 +216,13 @@
 	nav a.active {
 		background: var(--accent-dim);
 		color: color-mix(in srgb, var(--accent) 45%, white);
+	}
+
+	nav .nav-sub {
+		margin-left: 14px;
+		padding-left: 12px;
+		border-inline-start: 1px solid var(--border);
+		font-size: 12px;
 	}
 
 	.foot {

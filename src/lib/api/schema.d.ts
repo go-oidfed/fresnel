@@ -3693,6 +3693,8 @@ export interface components {
         };
         /** @description Data to update a trust mark. */
         UpdateTrustMark: {
+            /** @description Renames the trust mark type. The record is addressed by its current id or type; an empty string keeps the current type. Returns 409 if another trust mark already uses the new type. */
+            trust_mark_type?: string;
             /** @description The issuer of the trust mark. */
             trust_mark_issuer?: string;
             /** @description The trust mark JWT. */
@@ -4888,7 +4890,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Partially update a trust mark configuration. Only provided fields will be updated. */
+        /** @description Partially update a trust mark configuration. Only provided fields will be updated. `trust_mark_type` renames the trust mark (409 if another trust mark already uses the new type; an empty string keeps the current type). */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateTrustMark"];

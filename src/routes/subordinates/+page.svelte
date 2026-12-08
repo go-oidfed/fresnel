@@ -124,7 +124,7 @@ onMount(() => {
 		<div class="modal-backdrop" role="presentation">
 			<div class="modal">
 				<div class="modal-head">
-					<h2>Add subordinate</h2>
+					<h2>Add Subordinate</h2>
 					<button class="btn btn-ghost btn-sm" onclick={() => (creating = false)}>✕</button>
 				</div>
 				<RecordForm config={{ fields: FIELDS }} value={{}} submitLabel="Create" submitting={busy} onSubmit={create} onCancel={() => (creating = false)} />

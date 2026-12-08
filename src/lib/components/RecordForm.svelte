@@ -24,10 +24,12 @@
 		required?: boolean;
 		nullable?: boolean;
 		secret?: boolean;
+		/** Default value applied to new (create) records only; never overwrites an existing value. */
+		default?: unknown;
 		itemType?: 'text' | 'number';
 		jsonHint?: string;
 		/** Shape hint for the guided JSON editor (closed object + known/required keys, optional per-key type for auto defaults). */
-		jsonSchema?: { closed?: boolean; fields?: { key: string; required?: boolean; type?: import('../json-type').JsonType }[] };
+		jsonSchema?: { closed?: boolean; fields?: { key: string; required?: boolean; type?: import('../json-type').JsonType; helper?: string }[] };
 	}
 
 	export interface FormConfig {
@@ -58,6 +60,10 @@
 
 	function init(): Draft {
 		const d: Draft = {};
+		// Defaults only apply when creating a fresh record (no existing value),
+		// never when editing — an implementation's server-side defaults would
+		// otherwise overwrite what the user already has.
+		const isCreate = Object.keys(value ?? {}).length === 0;
 		for (const f of config.fields) {
 			const v = (value as Record<string, unknown> | null)?.[f.name];
 			if (f.type === 'json') {
@@ -71,7 +77,7 @@
 			} else if (f.type === 'privileges') {
 				d[f.name + '__priv'] = parsePrivileges(v);
 			} else {
-				d[f.name] = v === undefined ? '' : v;
+				d[f.name] = v === undefined ? (isCreate && f.default !== undefined ? f.default : '') : v;
 			}
 			if (f.nullable) d[f.name + '__clear'] = false;
 		}
@@ -235,9 +241,9 @@
 	<div class="grid">
 		{#each config.fields as f (f.name)}
 			<label class="field" class:full={f.type === 'json' || f.type === 'eligibility' || f.type === 'textarea' || f.type === 'array' || f.type === 'privileges'}>
-				<span class="lbl">
+				<span class="lbl" title={f.helper ?? undefined}>
 					{f.label}{#if f.required}<span class="req">*</span>{/if}
-					{#if f.helper}<span class="helper">{f.helper}</span>{/if}
+					{#if f.helper}<span class="tip" aria-hidden="true">ⓘ</span>{/if}
 				</span>
 
 				{#if f.type === 'json'}
@@ -320,7 +326,7 @@
 					<input class="input" type={f.secret ? 'password' : 'text'} placeholder={f.placeholder} bind:value={draft[f.name] as string} />
 				{/if}
 
-				{#if f.nullable}
+				{#if f.nullable && ((value as Record<string, unknown> | null)?.[f.name] ?? null) !== null}
 					<span class="clear">
 						<input class="checkbox" type="checkbox" id={`clr-${f.name}`} bind:checked={draft[f.name + '__clear'] as boolean} />
 						<label for={`clr-${f.name}`}>Clear (send null)</label>
@@ -367,6 +373,14 @@
 	}
 	.req {
 		color: var(--error);
+	}
+
+	.tip {
+		margin-inline-start: 2px;
+		font-size: 11px;
+		line-height: 1;
+		color: var(--muted);
+		border-radius: 50%;
 	}
 	.boolrow {
 		padding-top: 2px;

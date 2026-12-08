@@ -24,7 +24,7 @@
 		value: unknown;
 		onchange: (v: unknown) => void;
 		depth?: number;
-		known?: { key: string; required?: boolean; type?: JsonType }[];
+		known?: { key: string; required?: boolean; type?: JsonType; helper?: string }[];
 		closed?: boolean;
 		path?: string;
 		/** Context-aware key suggestions for adding keys at a given path. */
@@ -81,6 +81,9 @@
 	}
 	function knownType(key: string): JsonType | null {
 		return known?.find((f) => f.key === key)?.type ?? null;
+	}
+	function knownHelper(key: string): string | undefined {
+		return known?.find((f) => f.key === key)?.helper;
 	}
 	function orderedEntries(o: Record<string, unknown>): [string, unknown][] {
 		const keys = Object.keys(o);
@@ -219,7 +222,7 @@
 		{:else}
 			{#each orderedEntries(value ?? {}) as [k, v] (k)}
 				<div class="row">
-					<div class="key" title={k}>{k}{#if req(k)}<span class="req">*</span>{/if}</div>
+					<div class="key" title={knownHelper(k) ?? k}>{k}{#if req(k)}<span class="req">*</span>{/if}</div>
 					<div class="val">
 						<JsonValueEditor value={v} onchange={(nv) => onchange({ ...(value as Record<string, unknown>), [k]: nv })} depth={depth + 1} path={childPath(k)} {keyHints} {defaultValueType} {arrayItemType} />
 					</div>

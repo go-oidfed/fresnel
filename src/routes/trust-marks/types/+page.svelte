@@ -54,6 +54,7 @@
 	async function del(t: TrustMarkType | null): Promise<void> {
 		if (!t) return;
 		await apiFetch<void>('DELETE', `/trust-marks/types/${t.id}`);
+		editing = null;
 		load();
 	}
 

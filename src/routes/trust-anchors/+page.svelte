@@ -54,6 +54,7 @@
 	async function del(t: TrustAnchor | null): Promise<void> {
 		if (!t) return;
 		await apiFetch<void>('DELETE', `/trust-anchors/${t.id}`);
+		editing = null;
 		load();
 	}
 
@@ -115,7 +116,7 @@
 		<div class="modal-backdrop" role="presentation">
 			<div class="modal">
 				<div class="modal-head">
-					<h2>{creating ? 'Add trust anchor' : `Edit trust anchor ${editing?.id ?? ''}`}</h2>
+					<h2>{creating ? 'Add Trust Anchor' : `Edit Trust Anchor ${editing?.id ?? ''}`}</h2>
 					<button class="btn btn-ghost btn-sm" onclick={() => ((creating = false), (editing = null))}>✕</button>
 				</div>
 				{#if creating}

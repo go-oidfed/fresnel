@@ -147,7 +147,7 @@
 			<div class="modal">
 				{#if result}
 					<div class="modal-head">
-						<h2>Service token created</h2>
+						<h2>Service Token Created</h2>
 						<button class="btn btn-ghost btn-sm" onclick={() => (result = null)}>✕</button>
 					</div>
 					<p class="muted">The raw token value is shown only once — copy it now.</p>
@@ -168,7 +168,7 @@
 					</div>
 				{:else if creating}
 					<div class="modal-head">
-						<h2>Create service token</h2>
+						<h2>Create Service Token</h2>
 						<button class="btn btn-ghost btn-sm" onclick={() => (creating = false)}>✕</button>
 					</div>
 					<RecordForm

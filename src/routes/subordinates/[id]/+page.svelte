@@ -316,7 +316,7 @@
 				<div class="modal-backdrop" role="presentation">
 					<div class="modal">
 						<div class="modal-head">
-							<h2>Edit subordinate</h2>
+							<h2>Edit Subordinate</h2>
 							<button class="btn btn-ghost btn-sm" onclick={() => (editing = false)}>✕</button>
 						</div>
 						<RecordForm config={{ fields: DETAIL_FIELDS }} value={details} submitLabel="Update" submitting={busy} onSubmit={patchDetails} onCancel={() => (editing = false)} />

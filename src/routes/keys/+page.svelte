@@ -98,6 +98,7 @@
 		await apiFetch<void>('DELETE', `/keys/${encodeURIComponent(k.kid)}`, {
 			query: { revoke: revoke || undefined, reason: reason || undefined }
 		});
+		editing = null;
 		loadAll();
 	}
 
@@ -245,7 +246,7 @@
 			<div class="modal">
 				<div class="modal-head">
 					<h2>
-						{creating ? 'Add public key' : rotating ? `Rotate key ${rotating?.kid}` : `Edit key ${editing?.kid}`}
+						{creating ? 'Add Public Key' : rotating ? `Rotate Key ${rotating?.kid}` : `Edit Key ${editing?.kid}`}
 					</h2>
 					<button class="btn btn-ghost btn-sm" onclick={() => ((creating = false), (rotating = null), (editing = null))}>✕</button>
 				</div>

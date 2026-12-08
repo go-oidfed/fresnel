@@ -64,6 +64,7 @@
 	async function del(s: TrustMarkSubject | null): Promise<void> {
 		if (!s) return;
 		await apiFetch<void>('DELETE', `${base}/subjects/${s.id}`);
+		editing = null;
 		load();
 	}
 

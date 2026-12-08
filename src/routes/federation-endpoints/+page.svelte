@@ -56,6 +56,7 @@
 	async function del(e: FederationEndpoint | null): Promise<void> {
 		if (!e) return;
 		await apiFetch<void>('DELETE', `/federation-endpoints/${encodeURIComponent(e.type)}`);
+		editing = null;
 		load();
 	}
 
@@ -116,7 +117,7 @@ onMount(() => {
 		<div class="modal-backdrop" role="presentation">
 			<div class="modal">
 				<div class="modal-head">
-					<h2>{creating ? 'Add federation endpoint' : `Edit endpoint ${editing?.type ?? ''}`}</h2>
+					<h2>{creating ? 'Add Federation Endpoint' : `Edit Endpoint ${editing?.type ?? ''}`}</h2>
 					<button class="btn btn-ghost btn-sm" onclick={() => ((creating = false), (editing = null))}>✕</button>
 				</div>
 				<RecordForm
