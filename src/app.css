@@ -481,6 +481,15 @@ pre.json {
 	padding: var(--sp-5);
 }
 
+/* Destructive/danger confirmation modal (red accent). */
+.modal-danger {
+	border-color: color-mix(in srgb, var(--error) 55%, transparent);
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--error) 20%, transparent) inset;
+}
+.modal-danger .modal-head h2 {
+	color: var(--error);
+}
+
 .modal-head {
 	display: flex;
 	align-items: center;

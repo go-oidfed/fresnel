@@ -3,10 +3,15 @@
 	import { ApiError } from '$lib/api/errors';
 	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
 	import type { AuthorityHint } from '$lib/api/types';
+	import { onMount } from 'svelte';
+
+	type JwksSyncMode = 'none' | 'push' | 'trigger';
+
+	function fmtErr(e: unknown): string {
+		return e instanceof ApiError ? `${e.code} — ${e.description ?? ''}`.trim() : e instanceof Error ? e.message : String(e);
+	}
 
 	let rows = $state<AuthorityHint[]>([]);
 	let loading = $state(false);
@@ -14,6 +19,17 @@
 	let creating = $state(false);
 	let editing = $state<AuthorityHint | null>(null);
 	let busy = $state(false);
+
+	// bespoke form state
+	let fEntityId = $state('');
+	let fDescription = $state('');
+	let fJwksEnabled = $state(false);
+	let fMode = $state<JwksSyncMode>('trigger');
+	let fJwtLifetime = $state('');
+	let fTimeout = $state('');
+	/** Headers as key→value pairs; serialized to a JSON object on submit. */
+	let fHeaders = $state<[string, string][]>([]);
+	let fError = $state<string | null>(null);
 
 	async function load(): Promise<void> {
 		loading = true;
@@ -27,24 +43,97 @@
 		}
 	}
 
-	async function create(payload: Record<string, unknown>): Promise<void> {
-		busy = true;
-		try {
-			await apiFetch<AuthorityHint>('POST', '/authorities', { body: payload });
-			creating = false;
-			load();
-		} finally {
-			busy = false;
-		}
+	function openCreate(): void {
+		creating = true;
+		editing = null;
+		fEntityId = '';
+		fDescription = '';
+		fJwksEnabled = false;
+		fMode = 'trigger';
+		fJwtLifetime = '';
+		fTimeout = '';
+		fHeaders = [];
+		fError = null;
 	}
 
-	async function update(payload: Record<string, unknown>): Promise<void> {
-		if (!editing) return;
-		busy = true;
+	function openEdit(h: AuthorityHint): void {
+		editing = h;
+		creating = false;
+		fEntityId = h.entity_id;
+		fDescription = h.description ?? '';
+		const s = h.jwks_sync;
+		fJwksEnabled = !!s;
+		fMode = (s?.mode as JwksSyncMode) ?? 'trigger';
+		fJwtLifetime = s?.jwt_lifetime ? String(s.jwt_lifetime) : '';
+		fTimeout = s?.timeout ? String(s.timeout) : '';
+		fHeaders = s?.headers ? Object.entries(s.headers) : [];
+		fError = null;
+	}
+
+	function buildJwksSync(): Record<string, unknown> | null {
+		if (!fJwksEnabled) return null;
+		const conf: Record<string, unknown> = { mode: fMode };
+		if (fMode === 'push' && fJwtLifetime.trim() !== '') {
+			const n = Number(fJwtLifetime);
+			if (!Number.isFinite(n) || n < 0) throw new Error('Push JWT lifetime must be a non-negative number of seconds.');
+			conf.jwt_lifetime = n;
+		}
+		if (fTimeout.trim() !== '') {
+			const n = Number(fTimeout);
+			if (!Number.isFinite(n) || n < 0) throw new Error('Sync timeout must be a non-negative number of seconds.');
+			conf.timeout = n;
+		}
+		if (fHeaders.some(([k, v]) => k.trim() !== '')) {
+			const headers: Record<string, string> = {};
+			for (const [k, v] of fHeaders) {
+				if (k.trim() !== '') headers[k.trim()] = v.trim();
+			}
+			conf.headers = headers;
+		}
+		if (Object.keys(conf).length === 1) {
+			// Only mode: drop the whole config (mode alone is meaningless when not sending).
+			return null;
+		}
+		return conf;
+	}
+
+	async function submit(): Promise<void> {
+		const entityId = fEntityId.trim();
+		if (!entityId) {
+			fError = 'Entity ID is required.';
+			return;
+		}
+		let jwksSync: Record<string, unknown> | null;
 		try {
-			await apiFetch<AuthorityHint>('PATCH', `/authorities/${editing.id}`, { body: payload });
-			editing = null;
+			jwksSync = fJwksEnabled ? buildJwksSync() : null;
+		} catch (e) {
+			fError = e instanceof Error ? e.message : String(e);
+			return;
+		}
+		busy = true;
+		fError = null;
+		try {
+			const payload: Record<string, unknown> = {};
+			if (editing) {
+				if (entityId !== editing.entity_id) payload.entity_id = entityId; // PATCH rename (409 on collision)
+				if (fDescription !== (editing.description ?? '')) payload.description = fDescription;
+				if (editing.jwks_sync && !fJwksEnabled) {
+					payload.jwks_sync = null; // clear
+				} else if (fJwksEnabled && jwksSync) {
+					payload.jwks_sync = jwksSync;
+				}
+				await apiFetch<AuthorityHint>('PATCH', `/authorities/${editing.id}`, { body: payload });
+				editing = null;
+			} else {
+				payload.entity_id = entityId;
+				if (fDescription.trim()) payload.description = fDescription;
+				if (fJwksEnabled && jwksSync) payload.jwks_sync = jwksSync;
+				await apiFetch<AuthorityHint>('POST', '/authorities', { body: payload });
+				creating = false;
+			}
 			load();
+		} catch (e) {
+			fError = fmtErr(e);
 		} finally {
 			busy = false;
 		}
@@ -57,48 +146,7 @@
 		load();
 	}
 
-	const FIELDS: FieldConfig[] = [
-		{
-			name: 'entity_id',
-			label: 'Entity ID',
-			required: true,
-			placeholder: 'https://authority.example.org',
-			helper: 'Entity identifier of the authority (superior) as an https URL.'
-		},
-		{
-			name: 'description',
-			label: 'Description',
-			helper: 'Optional free-text description of this authority.'
-		},
-		{
-			name: 'jwks_sync',
-			label: 'JWKS sync',
-			type: 'json',
-			rows: 5,
-			nullable: true,
-			jsonHint: '{"mode":"trigger","timeout":20}',
-			helper: 'Notify this authority (superior) when this instance’s federation keys rotate. Empty = no outbound sync notification.',
-			jsonSchema: {
-				closed: true,
-				fields: [
-					{
-						key: 'mode',
-						type: 'string',
-						required: true,
-						helper: 'none = off; push = POST a signed JWK Set to the superior; trigger = POST this entity_id to the superior (private_key_jwt).'
-					},
-					{ key: 'jwt_lifetime', type: 'number', helper: 'Lifetime (s) of the signed JWKS JWT in push mode. Default 600. Ignored in other modes.' },
-					{ key: 'timeout', type: 'number', helper: 'HTTP client timeout (s) for the sync request. Default 20.' },
-					{ key: 'headers', type: 'object', helper: 'Additional HTTP headers set on the sync request.' }
-				]
-			}
-		}
-	];
-import { onMount } from 'svelte';
-
-onMount(() => {
-	load();
-});
+	onMount(load);
 </script>
 
 <div class="page">
@@ -110,7 +158,7 @@ onMount(() => {
 				{#if loading}<span class="spinner"></span>{/if}
 				Refresh
 			</button>
-			<button class="btn btn-accent btn-sm" onclick={() => (creating = true)}>+ Add authority hint</button>
+			<button class="btn btn-accent btn-sm" onclick={openCreate}>+ Add authority hint</button>
 		</div>
 	</div>
 
@@ -126,7 +174,7 @@ onMount(() => {
 			{ key: 'description', label: 'Description' },
 			{ key: 'jwks_sync', label: 'JWKS sync' }
 		]}
-		onRowClick={(r) => (editing = r as AuthorityHint)}
+		onRowClick={(r) => openEdit(r as AuthorityHint)}
 	>
 		{#snippet cell(c, r)}
 			{#if c.key === 'jwks_sync'}
@@ -148,14 +196,82 @@ onMount(() => {
 					<h2>{creating ? 'Add Authority Hint' : `Edit Authority Hint ${editing?.id ?? ''}`}</h2>
 					<button class="btn btn-ghost btn-sm" onclick={() => ((creating = false), (editing = null))}>✕</button>
 				</div>
-				<RecordForm
-					config={{ fields: FIELDS }}
-					value={editing ?? {}}
-					submitLabel={creating ? 'Create' : 'Update'}
-					submitting={busy}
-					onSubmit={creating ? create : update}
-					onCancel={() => ((creating = false), (editing = null))}
-				/>
+
+				<div class="form">
+					<div class="grid">
+						<label class="field">
+							<span class="lbl" title="Entity identifier of the authority (superior) as an https URL.">Entity ID<span class="req">*</span> ⓘ</span>
+							<input class="input" placeholder="https://authority.example.org" bind:value={fEntityId} />
+						</label>
+						<label class="field">
+							<span class="lbl" title="Optional free-text description of this authority.">Description ⓘ</span>
+							<input class="input" placeholder="Description (optional)" bind:value={fDescription} />
+						</label>
+
+						<div class="field full-opt">
+							<span class="lbl" title="Notify this authority (superior) when this instance's federation keys rotate.">Enable JWKS sync ⓘ</span>
+							<span class="boolrow">
+								<input class="checkbox" type="checkbox" bind:checked={fJwksEnabled} />
+							</span>
+						</div>
+
+						{#if fJwksEnabled}
+							<div class="field full-opt">
+								<span class="lbl" title="How to notify the superior when this instance rotates its federation keys.">Mode<span class="req">*</span> ⓘ</span>
+								<select class="select" bind:value={fMode}>
+									<option value="">— select —</option>
+									<option value="push">push — POST a signed JWK Set to the superior</option>
+									<option value="trigger">trigger — POST this entity_id to the superior (private_key_jwt)</option>
+									<option value="none">none</option>
+								</select>
+							</div>
+							{#if fMode === 'push'}
+								<label class="field">
+									<span class="lbl" title="Lifetime (seconds) of the signed JWKS JWT in push mode. Default 600.">Push JWT lifetime (s) ⓘ</span>
+									<input class="input" type="number" placeholder="600" bind:value={fJwtLifetime} />
+								</label>
+							{/if}
+							{#if fMode !== 'none'}
+								<label class="field">
+									<span class="lbl" title="HTTP client timeout (seconds) for the sync request. Default 20.">Timeout (s) ⓘ</span>
+									<input class="input" type="number" placeholder="20" bind:value={fTimeout} />
+								</label>
+								<div class="field">
+									<span class="lbl" title="Additional HTTP headers set on the sync request.">Headers ⓘ</span>
+									<div class="hdr-list">
+										{#each fHeaders as pair, i (i)}
+											<div class="hdr-row">
+												<input
+													class="input mono"
+													placeholder="Header name"
+													value={pair[0]}
+													onchange={(e) => { fHeaders[i] = [(e.currentTarget as HTMLInputElement).value, pair[1]]; fHeaders = fHeaders; }}
+												/>
+												<input
+													class="input mono"
+													placeholder="Value"
+													value={pair[1]}
+													onchange={(e) => { fHeaders[i] = [pair[0], (e.currentTarget as HTMLInputElement).value]; fHeaders = fHeaders; }}
+												/>
+												<button class="btn btn-ghost btn-sm" type="button" title="Remove header" onclick={() => { fHeaders = fHeaders.filter((_, j) => j !== i); }}>×</button>
+											</div>
+										{/each}
+									</div>
+									<button class="btn btn-sm btn-ghost add-hdr" type="button" onclick={() => (fHeaders = [...fHeaders, ['', '']])}>+ Add header</button>
+								</div>
+							{/if}
+						{/if}
+					</div>
+					{#if fError}<div class="ferr">{fError}</div>{/if}
+					<div class="actions">
+						<button class="btn" onclick={() => ((creating = false), (editing = null))} disabled={busy}>Cancel</button>
+						<button class="btn btn-accent" onclick={submit} disabled={busy}>
+							{#if busy}<span class="spinner"></span>{/if}
+							{creating ? 'Create' : 'Update'}
+						</button>
+					</div>
+				</div>
+
 				{#if editing}
 					<hr />
 					<ConfirmAction label="Delete this authority hint" onConfirm={() => del(editing)} busy={busy} icon="🗑" />
@@ -164,3 +280,52 @@ onMount(() => {
 		</div>
 	{/if}
 </div>
+
+<style>
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		gap: var(--sp-4);
+		align-items: start;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-1);
+	}
+	.lbl {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+	.actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--sp-2);
+		margin-top: var(--sp-4);
+	}
+	.ferr {
+		color: var(--error);
+		font-size: 12px;
+		font-family: var(--mono);
+		margin-top: var(--sp-3);
+	}
+	.full-opt {
+		grid-column: 1 / -1;
+	}
+	.hdr-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.hdr-row {
+		display: grid;
+		grid-template-columns: 1fr 1fr auto;
+		gap: 8px;
+		align-items: center;
+	}
+	.add-hdr {
+		align-self: flex-start;
+		margin-top: var(--sp-1);
+	}
+</style>

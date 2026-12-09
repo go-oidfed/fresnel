@@ -15,6 +15,9 @@
 	let keys = $state<PublicKeyEntry[]>([]);
 	let kmsLoaded = $state(false);
 	let kmsInfo = $state<KMSInfo | null>(null);
+	let algDraft = $state('');
+	let rsaDraft = $state('');
+	let algConfirm = $state(false);
 	let published = $state<unknown | null>(null);
 	let loading = $state(false);
 	let error = $state<ApiError | null>(null);
@@ -28,6 +31,13 @@
 	const canKms = $derived(hasFeature('kms'));
 	const canRotate = $derived(hasFeature('kms_rotation'));
 
+	/** Adopt freshly-fetched KMS info and reset the draft inputs to its values. */
+	function applyKMS(info: KMSInfo): void {
+		kmsInfo = info;
+		algDraft = info.alg;
+		rsaDraft = String(info.rsa_key_len);
+	}
+
 	async function loadAll(): Promise<void> {
 		loading = true;
 		error = null;
@@ -39,7 +49,7 @@
 					apiFetch<KMSInfo>('GET', '/kms'),
 					apiFetch<unknown>('GET', '/entity-configuration/jwks')
 				]);
-				kmsInfo = infoRes;
+				applyKMS(infoRes);
 				published = pub;
 				kmsLoaded = true;
 			}
@@ -47,6 +57,29 @@
 			error = e instanceof ApiError ? e : new ApiError(0, { error: 'error', error_description: String(e) });
 		} finally {
 			loading = false;
+		}
+	}
+
+	/** Commit draft changes. RSA length applies immediately; a signature-algorithm
+	 *  change is gated behind a confirmation modal (openAlgConfirm) because it
+	 *  affects all future statements. */
+	async function saveKMS(): Promise<void> {
+		if (!kmsInfo) return;
+		error = null;
+		busy = true;
+		try {
+			let fresh: KMSInfo = kmsInfo;
+			if (rsaDraft !== String(kmsInfo.rsa_key_len)) {
+				fresh = await apiFetch<KMSInfo>('PUT', '/kms/rsa-key-len', { body: rsaDraft, contentType: 'text/plain' });
+			}
+			if (algDraft !== kmsInfo.alg) {
+				fresh = await apiFetch<KMSInfo>('PUT', '/kms/alg', { body: algDraft, contentType: 'text/plain' });
+			}
+			applyKMS(fresh);
+		} catch (err) {
+			error = err instanceof ApiError ? err : new ApiError(0, { error: 'error', error_description: String(err) });
+		} finally {
+			busy = false;
 		}
 	}
 
@@ -102,28 +135,6 @@
 		loadAll();
 	}
 
-	async function changeAlg(e: Event): Promise<void> {
-		const alg = (e.currentTarget as HTMLSelectElement).value;
-		if (!alg) return;
-		error = null;
-		try {
-			kmsInfo = await apiFetch<KMSInfo>('PUT', '/kms/alg', { body: alg, contentType: 'text/plain' });
-		} catch (err) {
-			error = err instanceof ApiError ? err : new ApiError(0, { error: 'error', error_description: String(err) });
-		}
-	}
-
-	async function changeRsaLen(e: Event): Promise<void> {
-		const v = Number((e.currentTarget as HTMLInputElement).value);
-		if (!v) return;
-		error = null;
-		try {
-			kmsInfo = await apiFetch<KMSInfo>('PUT', '/kms/rsa-key-len', { body: String(v), contentType: 'text/plain' });
-		} catch (err) {
-			error = err instanceof ApiError ? err : new ApiError(0, { error: 'error', error_description: String(err) });
-		}
-	}
-
 	const ADD_FIELDS: FieldConfig[] = [
 		{ name: 'key', label: 'JWK (JSON)', type: 'json', required: true, rows: 8, jsonHint: '{"kty":"EC","crv":"P-256","kid":"…","x":"…","y":"…"}' },
 		{ name: 'iat', label: 'iat (unix s)', type: 'number' },
@@ -158,6 +169,12 @@
 	</div>
 
 	<ApiErrorBanner {error} onDismiss={() => (error = null)} />
+
+	<p class="muted page-desc apikeys-note">
+		API-managed public keys are stored by this instance and published in its entity configuration
+		JWKS (in addition to the keys managed by the KMS); they are added, updated, deleted here; independent
+		of the KMS-managed signing keys below. Such keys could be used, e.g. for an external resolver.
+	</p>
 
 	<DataTable
 		rows={keys}
@@ -206,7 +223,7 @@
 					<dd class="kv-value">{kmsInfo.kms}</dd>
 					<dt>Signature algorithm</dt>
 					<dd>
-						<select class="select kmsalg" value={kmsInfo.alg} onchange={changeAlg}>
+						<select class="select kmsalg" value={algDraft} onchange={(e) => (algDraft = (e.currentTarget as HTMLSelectElement).value)}>
 							{#each SIGNATURE_ALGORITHMS as a (a)}
 								<option value={a}>{a}</option>
 							{/each}
@@ -219,9 +236,26 @@
 					</dd>
 					<dt>RSA key length</dt>
 					<dd>
-						<input class="input rsalen" type="number" value={kmsInfo.rsa_key_len} onchange={changeRsaLen} />
+						<input class="input rsalen" type="number" value={rsaDraft} onchange={(e) => (rsaDraft = (e.currentTarget as HTMLInputElement).value)} />
 					</dd>
 				</dl>
+				<div class="kms-save">
+					<button
+						class="btn btn-accent btn-sm"
+						disabled={busy || (algDraft === kmsInfo.alg && rsaDraft === String(kmsInfo.rsa_key_len))}
+						onclick={() => {
+							const info = kmsInfo;
+							if (info && algDraft !== info.alg) {
+								algConfirm = true;
+							} else {
+								saveKMS();
+							}
+						}}
+					>
+						{#if busy}<span class="spinner"></span>{/if}
+						Save
+					</button>
+				</div>
 			{:else}
 				<div class="empty">KMS info could not be loaded.</div>
 			{/if}
@@ -229,6 +263,27 @@
 
 		{#if canRotate}
 			<KmsRotation />
+		{/if}
+
+		{#if algConfirm && kmsInfo}
+			<div class="modal-backdrop" role="presentation">
+				<div class="modal modal-danger">
+					<div class="modal-head">
+						<h2>Change signature algorithm?</h2>
+						<button class="btn btn-ghost btn-sm" onclick={() => (algConfirm = false)}>✕</button>
+					</div>
+					<p>
+						Changing the signature algorithm to <span class="mono">{algDraft}</span> affects
+						all future statements and entity configurations this entity signs. Previously
+						issued keys stay valid until they expire; existing verifiers must already
+						support the new algorithm.
+					</p>
+					<div class="actions">
+						<button class="btn" onclick={() => (algConfirm = false)}>Cancel</button>
+						<button class="btn btn-danger" onclick={() => { algConfirm = false; saveKMS(); }}>Save new algorithm</button>
+					</div>
+				</div>
+			</div>
 		{/if}
 	{/if}
 
@@ -274,6 +329,13 @@
 	.ok {
 		color: var(--success);
 		font-size: 12.5px;
+	}
+	.apikeys-note {
+		margin-bottom: var(--sp-4);
+		max-width: none;
+	}
+	.kms-save {
+		margin-top: var(--sp-3);
 	}
 	.kmsalg {
 		width: 200px;

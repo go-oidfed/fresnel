@@ -43,6 +43,8 @@
 		if (!editing) return;
 		busy = true;
 		try {
+			// PATCH: entity_id rename is supported (409 on collision); the
+			// record is addressed by its stable numeric id.
 			await apiFetch<TrustAnchor>('PATCH', `/trust-anchors/${editing.id}`, { body: payload });
 			editing = null;
 			load();
@@ -60,14 +62,15 @@
 
 	const CREATE_FIELDS: FieldConfig[] = [
 		{ name: 'entity_id', label: 'Entity ID', required: true, placeholder: 'https://trust-anchor.example.org' },
-		{ name: 'jwks', label: 'Initial JWKS (optional)', type: 'json', rows: 5, jsonHint: '{"keys":[...]}' },
-		{ name: 'enable_jwks_update', label: 'Auto JWKS refresh', type: 'boolean' },
-		{ name: 'key_poll_interval', label: 'Poll interval (s, 0 = derived)', type: 'number' }
+		{ name: 'jwks', label: 'Initial JWKS (optional)', type: 'json', raw: true, rows: 6, jsonHint: '{"keys":[...]}' },
+		{ name: 'enable_jwks_update', label: 'Automatically refresh JWKS', type: 'boolean' },
+		{ name: 'key_poll_interval', label: 'Poll interval (0 = derived)', type: 'number', when: { field: 'enable_jwks_update' } }
 	];
 	const EDIT_FIELDS: FieldConfig[] = [
-		{ name: 'jwks', label: 'JWKS (null clears)', type: 'json', rows: 5, nullable: true },
-		{ name: 'enable_jwks_update', label: 'Auto JWKS refresh', type: 'boolean' },
-		{ name: 'key_poll_interval', label: 'Poll interval (s, 0 = derived)', type: 'number' }
+		{ name: 'entity_id', label: 'Entity ID', required: true, placeholder: 'https://trust-anchor.example.org' },
+		{ name: 'jwks', label: 'JWKS (null clears)', type: 'json', raw: true, rows: 6, nullable: true, jsonHint: '{"keys":[...]}' },
+		{ name: 'enable_jwks_update', label: 'Automatically refresh JWKS', type: 'boolean' },
+		{ name: 'key_poll_interval', label: 'Poll interval (0 = derived)', type: 'number', when: { field: 'enable_jwks_update' } }
 	];
 
 	onMount(load);

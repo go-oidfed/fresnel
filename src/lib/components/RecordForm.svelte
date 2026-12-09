@@ -11,7 +11,7 @@
 	import { ApiError } from '$lib/api/errors';
 	import type { EligibilityConfig } from '$lib/api/types';
 
-	export type FieldType = 'text' | 'number' | 'boolean' | 'select' | 'textarea' | 'array' | 'json' | 'eligibility' | 'datetime' | 'privileges';
+	export type FieldType = 'text' | 'number' | 'duration' | 'boolean' | 'select' | 'textarea' | 'array' | 'json' | 'eligibility' | 'datetime' | 'privileges';
 
 	export interface FieldConfig {
 		name: string;
@@ -26,10 +26,14 @@
 		secret?: boolean;
 		/** Default value applied to new (create) records only; never overwrites an existing value. */
 		default?: unknown;
+		/** For `json` fields: render a plain pasted-JSON textarea instead of the guided editor. */
+		raw?: boolean;
+		/** Only render this field while another (boolean) field has the given value. */
+		when?: { field: string; equals?: unknown };
 		itemType?: 'text' | 'number';
 		jsonHint?: string;
 		/** Shape hint for the guided JSON editor (closed object + known/required keys, optional per-key type for auto defaults). */
-		jsonSchema?: { closed?: boolean; fields?: { key: string; required?: boolean; type?: import('../json-type').JsonType; helper?: string }[] };
+		jsonSchema?: { closed?: boolean; fields?: { key: string; required?: boolean; type?: import('../json-type').JsonType; helper?: string; enum?: string[] }[] };
 	}
 
 	export interface FormConfig {
@@ -76,6 +80,8 @@
 				d[f.name] = toLocalInput(v);
 			} else if (f.type === 'privileges') {
 				d[f.name + '__priv'] = parsePrivileges(v);
+			} else if (f.type === 'duration') {
+				d[f.name] = v === undefined || v === null ? '' : secondsToText(v);
 			} else {
 				d[f.name] = v === undefined ? (isCreate && f.default !== undefined ? f.default : '') : v;
 			}
@@ -107,6 +113,32 @@
 	function arrayToValue(text: string, itemType?: 'text' | 'number'): (string | number)[] {
 		const parts = text.split(',').map((s) => s.trim()).filter(Boolean);
 		return itemType === 'number' ? parts.map((p) => Number(p)) : parts;
+	}
+
+	/** Seconds → compact human duration ("2h", "30m", "90s"); '' for empty/0. */
+	function secondsToText(v: unknown): string {
+		const s = Number(v);
+		if (!Number.isFinite(s) || s < 0) return '';
+		if (s === 0) return '0s';
+		const units: [number, string][] = [
+			[604800, 'w'],
+			[86400, 'd'],
+			[3600, 'h'],
+			[60, 'm'],
+			[1, 's']
+		];
+		for (const [div, suffix] of units) {
+			if (s >= div && s % div === 0) return `${Math.floor(s / div)}${suffix}`;
+		}
+		return `${s}s`;
+	}
+	/** "30m", "2h", "1.5d" → seconds; NaN when unparseable/empty. */
+	function textToSeconds(t: string): number {
+		const m = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)?$/.exec(t.trim());
+		if (!m) return NaN;
+		const n = parseFloat(m[1]);
+		const mult: Record<string, number> = { ms: 0.001, s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
+		return Math.round(n * (mult[m[2] || 's'] ?? 1));
 	}
 
 	const pad = (n: number) => String(n).padStart(2, '0');
@@ -169,6 +201,17 @@
 					const n = Number(raw);
 					if (Number.isNaN(n)) throw new Error(`"${f.label}" must be a number`);
 					payload[f.name] = n;
+					break;
+				}
+				case 'duration': {
+					const raw = (draft[f.name] as string) ?? '';
+					if (raw.trim() === '') {
+						if (f.required) throw new Error(`"${f.label}" is required`);
+						continue;
+					}
+					const secs = textToSeconds(raw);
+					if (Number.isNaN(secs)) throw new Error(`"${f.label}" must be a duration like 30m, 2h or 1.5d`);
+					payload[f.name] = secs;
 					break;
 				}
 				case 'boolean': {
@@ -240,25 +283,30 @@
 	{#if title}<h2>{title}</h2>{/if}
 	<div class="grid">
 		{#each config.fields as f (f.name)}
-			<label class="field" class:full={f.type === 'json' || f.type === 'eligibility' || f.type === 'textarea' || f.type === 'array' || f.type === 'privileges'}>
-				<span class="lbl" title={f.helper ?? undefined}>
-					{f.label}{#if f.required}<span class="req">*</span>{/if}
-					{#if f.helper}<span class="tip" aria-hidden="true">ⓘ</span>{/if}
-				</span>
+			{#if !f.when || draft[f.when.field] === (f.when.equals ?? true)}
+				<label class="field" class:full={f.type === 'json' || f.type === 'eligibility' || f.type === 'textarea' || f.type === 'array' || f.type === 'privileges'}>
+					<span class="lbl" title={f.helper ?? undefined}>
+						{f.label}{#if f.required}<span class="req">*</span>{/if}
+						{#if f.helper}<span class="tip" aria-hidden="true">ⓘ</span>{/if}
+					</span>
 
-				{#if f.type === 'json'}
-					<JsonFormEditor
-						value={parsedJson(f.name)}
-						schema={f.jsonSchema}
-						onchange={(v) => {
-							if (v === null || v === undefined || (typeof v === 'object' && Object.keys(v as object).length === 0 && !Array.isArray(v))) {
-								draft[f.name + '__json'] = '';
-							} else {
-								draft[f.name + '__json'] = JSON.stringify(v, null, 2);
-							}
-							delete errors[f.name];
-						}}
-					/>
+					{#if f.type === 'json'}
+						{#if f.raw}
+							<textarea class="textarea" rows={f.rows ?? 4} placeholder={f.jsonHint ?? 'Paste JSON here'} bind:value={draft[f.name + '__json'] as string}></textarea>
+						{:else}
+							<JsonFormEditor
+								value={parsedJson(f.name)}
+								schema={f.jsonSchema}
+								onchange={(v) => {
+									if (v === null || v === undefined || (typeof v === 'object' && Object.keys(v as object).length === 0 && !Array.isArray(v))) {
+										draft[f.name + '__json'] = '';
+									} else {
+										draft[f.name + '__json'] = JSON.stringify(v, null, 2);
+									}
+									delete errors[f.name];
+								}}
+							/>
+						{/if}
 				{:else if f.type === 'eligibility'}
 					<EligibilityEditor
 						value={draft[f.name] as EligibilityConfig | null}
@@ -322,6 +370,8 @@
 					<input class="input" type="datetime-local" bind:value={draft[f.name] as string} />
 				{:else if f.type === 'number'}
 					<input class="input" type="number" placeholder={f.placeholder} bind:value={draft[f.name] as string} />
+				{:else if f.type === 'duration'}
+					<input class="input" placeholder={f.placeholder ?? 'e.g. 2h, 30m, 1.5d'} bind:value={draft[f.name] as string} />
 				{:else}
 					<input class="input" type={f.secret ? 'password' : 'text'} placeholder={f.placeholder} bind:value={draft[f.name] as string} />
 				{/if}
@@ -335,6 +385,7 @@
 
 				{#if errors[f.name]}<span class="err">{errors[f.name]}</span>{/if}
 			</label>
+			{/if}
 		{/each}
 	</div>
 

@@ -2770,9 +2770,11 @@ export interface components {
         };
         /**
          * Root Type for PatchAuthorityHint
-         * @description Partial update for an authority hint (PATCH): only fields present in the body are changed; omitted fields are left untouched. `entity_id` cannot be changed via PATCH — use PUT to rename. `jwks_sync: null` clears syncing; `description: null` clears the description.
+         * @description Partial update for an authority hint (PATCH): only fields present in the body are changed; omitted fields are left untouched. `entity_id` renames the hint (409 if another hint already uses the new value; null is rejected). `jwks_sync: null` clears syncing; `description: null` clears the description.
          */
         PatchAuthorityHint: {
+            /** @description Renames the authority hint's entity ID (409 on collision). */
+            entity_id?: string;
             /** @description Optional human-readable description for this AuthorityHint. */
             description?: string | null;
             /** @description Optional outbound JWKS sync configuration for this superior. */
@@ -4068,6 +4070,8 @@ export interface components {
         };
         /** @description Partial fields to update on a trust mark issuer. */
         PatchTrustMarkIssuer: {
+            /** @description Renames the issuer's identity (409 on collision with an existing issuer). */
+            issuer?: string;
             /** @description Optional human-readable description for this issuer. */
             description?: string | null;
             /** @description Replaces the list of trust mark types this issuer can issue with the referenced type IDs. */
@@ -4075,6 +4079,8 @@ export interface components {
         };
         /** @description Partial fields to update on a trust mark owner. */
         PatchTrustMarkOwner: {
+            /** @description Renames the owner's entity ID (409 on collision with an existing owner). */
+            entity_id?: string;
             /** @description Replaces the stored JWKS; null clears it. */
             jwks?: components["schemas"]["Jwks"] | null;
             /** @description Optional human-readable description for this TrustMarkOwner. */
@@ -4084,6 +4090,8 @@ export interface components {
         };
         /** @description Partial fields to update on a trust mark type. */
         PatchTrustMarkType: {
+            /** @description Renames the type's identity (409 on collision with an existing type). */
+            trust_mark_type?: string;
             /** @description Optional human-readable description for this TrustMarkType. */
             description?: string | null;
             /** @description Replaces the list of issuers authorized for this trust mark type with the referenced issuer IDs. */
@@ -4123,6 +4131,8 @@ export interface components {
         };
         /** @description Partial fields to update on a trust anchor. */
         PatchTrustAnchor: {
+            /** @description Renames the trust anchor's entity ID (409 on collision with an existing trust anchor). */
+            entity_id?: string;
             /** @description Replaces the stored JWKS; null clears it. */
             jwks?: Record<string, never> | null;
             /** @description Enable automatic JWKS refreshing for this trust anchor. */

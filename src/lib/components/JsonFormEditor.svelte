@@ -20,7 +20,7 @@
 		onchange: (v: unknown) => void;
 		title?: string;
 		/** Optional shape hint for the guided form: closed object and known/required keys. */
-		schema?: { closed?: boolean; fields?: { key: string; required?: boolean }[] };
+		schema?: { closed?: boolean; fields?: { key: string; required?: boolean; type?: import('../json-type').JsonType; helper?: string; enum?: string[] }[] };
 		/** Context-aware key suggestions for adding keys at a path (e.g. "metadata.federation_entity"). */
 		keyHints?: (path: string) => string[];
 		/** Default type for a newly added key at a path. */
