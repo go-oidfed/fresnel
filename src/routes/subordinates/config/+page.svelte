@@ -16,7 +16,7 @@
 
 <div class="page">
 	<div class="page-header">
-		<h1>Subordinate Config</h1>
+		<h1>Subordinate statements config</h1>
 		<p class="muted page-desc">Set the general configuration applied to all subordinate statements.</p>
 		<a class="btn btn-sm" href="/subordinates">← Subordinates</a>
 	</div>

@@ -3,6 +3,7 @@
 	// constraints, subordinate config, entity config settings): a JSON
 	// textarea plus full-replace PUT / merge PATCH / delete-reset actions.
 	import { ApiError } from '$lib/api/errors';
+	import { prefs } from '$lib/preferences.svelte';
 	import ApiErrorBanner from './ApiErrorBanner.svelte';
 	import ConfirmAction from './ConfirmAction.svelte';
 	import JsonFormEditor from './JsonFormEditor.svelte';
@@ -19,7 +20,9 @@
 		onSaved = () => {},
 		keyHints,
 		defaultValueType,
-		arrayItemType
+		arrayItemType,
+		rawOnly = false,
+		actions
 	}: {
 		title: string;
 		noun?: string;
@@ -38,6 +41,10 @@
 		defaultValueType?: (path: string, key: string) => import('../json-type').JsonType;
 		/** Element type to use when adding an item to an array in the guided form. */
 		arrayItemType?: (path: string) => import('../json-type').JsonType;
+		/** Only offer the raw JSON textarea (no guided form), e.g. for a bare JWKS. */
+		rawOnly?: boolean;
+		/** Optional extra action buttons rendered next to PUT/PATCH/reset. */
+		actions?: import('svelte').Snippet;
 	} = $props();
 
 	let text = $state('');
@@ -90,8 +97,12 @@
 		}
 	}
 
-	// Guided form vs raw JSON view (form is the default).
-	let viewMode = $state<'form' | 'raw'>('form');
+	// Guided form vs raw JSON view. Default follows the user preference (form
+	// unless they chose raw); rawOnly forces raw regardless.
+	let viewMode = $state<'form' | 'raw'>(initViewMode());
+	function initViewMode(): 'form' | 'raw' {
+		return rawOnly ? 'raw' : prefs().editorMode;
+	}
 	const parsedDoc = $derived.by(() => {
 		if (text.trim() === '') return null;
 		try {
@@ -166,11 +177,13 @@
 		<div class="row"><span class="spinner"></span><span class="muted">Loading…</span></div>
 	{:else if loaded}
 		<div class="viewbar">
-			<span class="mode-label">{viewMode === 'form' ? 'Guided form' : 'Raw JSON'}</span>
-			<div class="seg" role="group" aria-label="Editor mode">
-				<button type="button" class="seg-btn" class:active={viewMode === 'form'} onclick={() => (viewMode = 'form')}>Form</button>
-				<button type="button" class="seg-btn" class:active={viewMode === 'raw'} onclick={() => (viewMode = 'raw')}>Raw JSON</button>
-			</div>
+			{#if !rawOnly}
+				<span class="mode-label">{viewMode === 'form' ? 'Guided form' : 'Raw JSON'}</span>
+				<div class="seg" role="group" aria-label="Editor mode">
+					<button type="button" class="seg-btn" class:active={viewMode === 'form'} onclick={() => (viewMode = 'form')}>Form</button>
+					<button type="button" class="seg-btn" class:active={viewMode === 'raw'} onclick={() => (viewMode = 'raw')}>Raw JSON</button>
+				</div>
+			{/if}
 		</div>
 		{#if viewMode === 'form'}
 			<div class="formwrap">
@@ -209,6 +222,7 @@
 			{#if dirty}
 				<button class="btn btn-ghost btn-sm" onclick={reload} disabled={busy} title="Discard local edits">revert</button>
 			{/if}
+			{#if actions}{@render actions()}{/if}
 			<button
 				class="btn btn-ghost btn-sm"
 				onclick={clearForm}

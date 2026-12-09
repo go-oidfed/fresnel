@@ -108,7 +108,9 @@
 			</nav>
 			<div class="foot">
 				<div class="who mono">
-					<span class="muted">{auth.value?.mode === 'basic' || auth.value?.mode === 'session' ? auth.value.user : 'token'}</span>
+					<a class="who-name" href="/preferences" title="Preferences">
+						{auth.value?.mode === 'basic' || auth.value?.mode === 'session' ? auth.value.user : 'token'}
+					</a>
 					<button class="btn btn-ghost btn-sm" onclick={doLogout}>Sign out</button>
 				</div>
 			</div>
@@ -236,6 +238,19 @@
 		justify-content: space-between;
 		gap: var(--sp-2);
 		font-size: 12px;
+	}
+
+	.who-name {
+		color: var(--muted);
+		text-decoration: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.who-name:hover {
+		color: var(--accent);
+		text-decoration: underline;
 	}
 
 	.content {

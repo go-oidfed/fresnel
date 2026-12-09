@@ -10,8 +10,12 @@
 	import RecordForm from '$lib/components/RecordForm.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import EntityTypeBadges from '$lib/components/EntityTypeBadges.svelte';
+	import KeyValidityBadge from '$lib/components/KeyValidityBadge.svelte';
+	import { fmtTs } from '$lib/keyTimes';
 	import JsonBlock from '$lib/components/JsonBlock.svelte';
 	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
+	import ConstraintsEditor from '$lib/components/ConstraintsEditor.svelte';
 	import KvTable from '$lib/components/KvTable.svelte';
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
 	import type { EnrollCheckResult, Jwk, Jwks, SubordinateDetails } from '$lib/api/types';
@@ -46,12 +50,13 @@
 
 	// ---------- details tab ----------
 	let editing = $state(false);
+	let claimsJson = $state(false);
 
 	const DETAIL_FIELDS: FieldConfig[] = [
 		{ name: 'description', label: 'Description' },
 		{ name: 'registered_entity_types', label: 'Registered entity types', type: 'array', placeholder: 'openid_provider, relying_party' },
-		{ name: 'enable_jwks_update', label: 'Periodic JWKS refresh', type: 'boolean' },
-		{ name: 'jwks_poll_interval', label: 'JWKS poll interval (s, 0 = derived)', type: 'number' },
+		{ name: 'enable_jwks_update', label: 'Periodic JWKS refresh', type: 'boolean', helper: 'When enabled, LightHouse refreshes the subordinate JWKS periodically and sets the poll interval below.' },
+		{ name: 'jwks_poll_interval', label: 'JWKS poll interval (s, 0 = derived)', type: 'number', when: { field: 'enable_jwks_update' } },
 		{ name: 'additional_claims', label: 'Additional claims', type: 'json', rows: 4, nullable: true },
 		{ name: 'crit', label: 'Critical claims (crit)', type: 'array', nullable: true }
 	];
@@ -74,7 +79,6 @@
 
 	// ---------- status tab ----------
 	let newStatus = $state('');
-	let expected = $state('');
 	let casConflict = $state(false);
 	let conflictDetail = $state<string | null>(null);
 	let statusError = $state<ApiError | null>(null);
@@ -88,10 +92,11 @@
 		casConflict = false;
 		busy = true;
 		try {
+			// Compare-and-swap: include the current status as the precondition so
+			// a concurrent status change is detected (409).
 			await apiFetch('PUT', `/subordinates/${id}/status`, {
-				body: { status: newStatus, expected_status: expected || undefined }
+				body: { status: newStatus, expected_status: details?.status }
 			});
-			expected = '';
 			load();
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
@@ -136,7 +141,9 @@
 
 	// ---------- metadata / metadata-policy / constraints tabs ----------
 	async function loadMetadata(): Promise<Record<string, unknown>> {
-		return apiFetch<Record<string, unknown>>('GET', `/subordinates/${id}/metadata`);
+		// No GET on the /metadata sub-route; metadata comes from the general
+		// subordinate payload.
+		return (details?.metadata as Record<string, unknown> | undefined) ?? {};
 	}
 	async function saveMetadata(method: 'PUT' | 'PATCH', doc: unknown): Promise<unknown> {
 		return apiFetch(method, `/subordinates/${id}/metadata`, { body: doc });
@@ -290,7 +297,7 @@
 						{ label: 'Entity ID', value: details.entity_id },
 						{ label: 'Status', value: details.status },
 						{ label: 'Description', value: details.description },
-						{ label: 'Registered entity types', value: details.registered_entity_types?.join(', ') },
+						{ label: 'Registered entity types', value: details.registered_entity_types ?? [] },
 						{ label: 'JWKS refresh', value: details.enable_jwks_update ? 'enabled' : 'disabled' },
 						{ label: 'JWKS poll interval', value: details.jwks_poll_interval },
 						{ label: 'Crit', value: details.crit?.join(', ') }
@@ -299,6 +306,8 @@
 					{#snippet cell(v, label)}
 						{#if label === 'Status'}
 							<StatusBadge status={v as string} />
+						{:else if label === 'Registered entity types'}
+							<EntityTypeBadges types={Array.isArray(v) ? (v as string[]) : null} />
 						{:else}
 							<span class="kv-value">{((v as string | number | null | undefined) ?? '—').toString()}</span>
 						{/if}
@@ -306,7 +315,19 @@
 				</KvTable>
 				{#if details.additional_claims && Object.keys(details.additional_claims).length}
 					<h3 class="subhead">Additional claims</h3>
-					<JsonBlock value={details.additional_claims} />
+					<div class="claimtoggle">
+						<label class="toggle"><input type="checkbox" bind:checked={claimsJson} /> Show as JSON</label>
+					</div>
+					{#if claimsJson}
+						<JsonBlock value={details.additional_claims} />
+					{:else}
+						<KvTable
+							rows={Object.entries(details.additional_claims as Record<string, unknown>).map(([k, val]) => ({
+								label: k,
+								value: typeof val === 'string' ? val : JSON.stringify(val)
+							}))}
+						/>
+					{/if}
 				{/if}
 				<hr />
 				<ConfirmAction label="Delete this subordinate" onConfirm={del} icon="🗑" />
@@ -352,17 +373,6 @@
 							{/each}
 						</select>
 					</label>
-					{#if hasFeature('conditional_status')}
-						<label class="field">
-							Expected status (compare-and-swap, optional)
-							<select class="select" bind:value={expected}>
-								<option value="">— no precondition —</option>
-								{#each ENTITY_STATUSES as s (s)}
-									<option value={s}>{s}</option>
-								{/each}
-							</select>
-						</label>
-					{/if}
 					<button class="btn btn-accent" type="submit" disabled={busy}>
 						{#if busy}<span class="spinner"></span>{/if}
 						Change status
@@ -376,7 +386,7 @@
 				<div class="head">
 					<h2>JWKS ({jwksKeys.length})</h2>
 					<div class="actions">
-						<button class="btn btn-sm" onclick={() => (addKeyOpen = true)}>+ Add key</button>
+						<button class="btn btn-success btn-sm" onclick={() => (addKeyOpen = true)}>+ Add key</button>
 					</div>
 				</div>
 				<ApiErrorBanner error={jwksError} onDismiss={() => (jwksError = null)} />
@@ -390,19 +400,27 @@
 						{ key: 'crv', label: 'Crv' },
 						{ key: 'alg', label: 'Alg' },
 						{ key: 'use', label: 'Use' },
+						{ key: 'iat', label: 'Issued' },
+						{ key: 'nbf', label: 'Not before' },
+						{ key: 'exp', label: 'Expires' },
+						{ key: '_valid', label: 'Validity' },
 						{ key: '_del', label: '' }
 					]}
 				>
 					{#snippet cell(c, r)}
 						{#if c.key === '_del'}
 							<ConfirmAction label="Delete key" confirmLabel="Delete" size="sm" onConfirm={() => removeKey((r as Jwk).kid)} icon="🗑" />
+						{:else if c.key === '_valid'}
+							<KeyValidityBadge exp={(r as Jwk & { exp?: number | null }).exp} nbf={(r as Jwk & { nbf?: number | null }).nbf} />
+						{:else if c.key === 'iat' || c.key === 'nbf' || c.key === 'exp'}
+							<span class="mono">{fmtTs((r as Jwk & { [k: string]: number | null | undefined })[c.key])}</span>
 						{:else}
 							<span class="mono">{((r as Record<string, unknown>)[c.key] as string | null | undefined) ?? '—'}</span>
 						{/if}
 					{/snippet}
 				</DataTable>
 			</div>
-			<JsonDocEditor title="Replace all keys (PUT /jwks)" noun="JWKS" load={loadJwks} save={saveJwks} />
+			<JsonDocEditor title="Replace all keys (PUT /jwks)" noun="JWKS" load={loadJwks} save={saveJwks} rawOnly />
 
 			{#if addKeyOpen}
 				<div class="modal-backdrop" role="presentation">
@@ -448,12 +466,17 @@
 		{:else if tab === 'metadata-policy'}
 			{#if hasFeature('subordinate_metadata_policy')}
 				<div class="card-tight">
-					<div class="actions">
-						<button class="btn btn-sm" onclick={copyGeneralMetaPolicy} disabled={busy} title="POST /metadata-policy — copy general policies to this subordinate">
-							Copy general policies →
-						</button>
-					</div>
-					<JsonDocEditor title="Metadata policy" noun="metadata policy" load={loadMetaPolicy} save={saveMetaPolicy} remove={resetMetaPolicy} />
+					<JsonDocEditor title="Metadata policy" noun="metadata policy" load={loadMetaPolicy} save={saveMetaPolicy} remove={resetMetaPolicy}>
+						{#snippet actions()}
+							<ConfirmAction
+								label="Replace with general policy"
+								confirmLabel="Confirm replace"
+								size="sm"
+								title="POST /metadata-policy — overwrite this subordinate's policy with the general one"
+								onConfirm={copyGeneralMetaPolicy}
+							/>
+						{/snippet}
+					</JsonDocEditor>
 				</div>
 			{/if}
 			{#if hasFeature('subordinate_metadata_policy_entity_type')}
@@ -476,14 +499,24 @@
 
 		{:else if tab === 'constraints'}
 			{#if hasFeature('subordinate_constraints')}
-				<div class="card-tight">
-					<div class="actions">
-						<button class="btn btn-sm" onclick={copyGeneralConstraints} disabled={busy} title="POST /constraints — copy general constraints to this subordinate">
-							Copy general constraints →
-						</button>
-					</div>
-					<JsonDocEditor title="Constraints" noun="constraints" load={loadConstraints} save={saveConstraints} remove={resetConstraints} />
-				</div>
+				<ConstraintsEditor
+					title="Constraints"
+					load={async () => {
+						const c = (await loadConstraints()) as
+							| { max_path_length?: number; allowed_entity_types?: string[]; naming_constraints?: { permitted?: string[]; excluded?: string[] } }
+							| null
+							| undefined;
+						return {
+							max_path_length: c?.max_path_length,
+							allowed_entity_types: c?.allowed_entity_types ?? [],
+							permitted: c?.naming_constraints?.permitted ?? [],
+							excluded: c?.naming_constraints?.excluded ?? []
+						};
+					}}
+					save={(doc) => saveConstraints('PUT', doc)}
+					remove={resetConstraints}
+					copyGeneral={copyGeneralConstraints}
+				/>
 			{/if}
 
 		{:else if tab === 'statement'}
@@ -535,7 +568,7 @@
 							<dd>{enrollResult.reason}</dd>
 						{/if}
 						<dt>Entity types checked</dt>
-						<dd class="kv-value">{enrollResult.entity_types.join(', ') || '—'}</dd>
+						<dd><EntityTypeBadges types={enrollResult.entity_types} /></dd>
 					</dl>
 				{:else if !enrollBusy && !enrollBusyFlag}
 					<div class="empty">Run the check to see whether the enroll entity checker accepts this subordinate.</div>
@@ -600,5 +633,16 @@
 	.note {
 		font-size: 12.5px;
 		margin-top: var(--sp-3);
+	}
+	.claimtoggle {
+		margin: -6px 0 var(--sp-2);
+		font-size: 12px;
+	}
+	.claimtoggle .toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--muted);
+		cursor: pointer;
 	}
 </style>

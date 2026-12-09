@@ -185,6 +185,17 @@ hr {
 	border-color: var(--error);
 }
 
+.btn-success {
+	background: var(--success);
+	border-color: var(--success);
+	color: #0d1117;
+}
+
+.btn-success:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--success) 72%, white);
+	border-color: color-mix(in srgb, var(--success) 72%, white);
+}
+
 .btn-ghost {
 	background: transparent;
 }

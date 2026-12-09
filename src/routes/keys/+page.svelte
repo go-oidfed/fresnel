@@ -11,6 +11,8 @@
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
 	import type { KMSInfo, PublicKeyEntry } from '$lib/api/types';
 	import { SIGNATURE_ALGORITHMS } from '$lib/api/types';
+	import { fmtTs } from '$lib/keyTimes';
+	import KeyValidityBadge from '$lib/components/KeyValidityBadge.svelte';
 
 	let keys = $state<PublicKeyEntry[]>([]);
 	let kmsLoaded = $state(false);
@@ -147,10 +149,6 @@
 	];
 	const META_FIELDS: FieldConfig[] = [{ name: 'exp', label: 'exp (unix s, null = none)', type: 'number', nullable: true }];
 
-	function fmtTs(v: number | null | undefined): string {
-		if (v === null || v === undefined) return '—';
-		return new Date(v * 1000).toISOString().slice(0, 19).replace('T', ' ');
-	}
 
 </script>
 
@@ -186,6 +184,7 @@
 			{ key: 'iat', label: 'Issued' },
 			{ key: 'nbf', label: 'Not before' },
 			{ key: 'exp', label: 'Expires' },
+			{ key: '_valid', label: 'Validity' },
 			{ key: 'revoked_at', label: 'Revoked' },
 			{ key: '_actions', label: '' }
 		]}
@@ -196,6 +195,8 @@
 				<span class="mono">{((r as PublicKeyEntry).kid)}</span>
 			{:else if c.key === 'algorithm'}
 				<span class="mono">{((r as PublicKeyEntry).key as Record<string, unknown>)?.alg ?? '—'}</span>
+			{:else if c.key === '_valid'}
+				<KeyValidityBadge exp={(r as PublicKeyEntry).exp} nbf={(r as PublicKeyEntry).nbf} />
 			{:else if c.key === 'iat' || c.key === 'nbf' || c.key === 'exp' || c.key === 'revoked_at'}
 				<span class="mono">{fmtTs((r as PublicKeyEntry)[c.key] as number | null | undefined)}</span>
 			{:else if c.key === '_actions'}

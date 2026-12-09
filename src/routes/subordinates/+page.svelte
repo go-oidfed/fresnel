@@ -5,6 +5,7 @@
 	import DataTable from '$lib/components/DataTable.svelte';
 	import RecordForm from '$lib/components/RecordForm.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import EntityTypeBadges from '$lib/components/EntityTypeBadges.svelte';
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
 	import type { Subordinate } from '$lib/api/types';
 	import { ENTITY_STATUSES } from '$lib/api/types';
@@ -113,7 +114,7 @@ onMount(() => {
 			{#if c.key === 'status'}
 				<StatusBadge status={(r as Subordinate).status} />
 			{:else if c.key === 'registered_entity_types'}
-				<span class="mono">{(r as Subordinate).registered_entity_types?.join(', ') ?? '—'}</span>
+				<EntityTypeBadges types={(r as Subordinate).registered_entity_types} />
 			{:else}
 				<span>{((r as Record<string, unknown>)[c.key] as string | number | null | undefined) ?? '—'}</span>
 			{/if}
