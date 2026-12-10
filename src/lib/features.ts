@@ -48,11 +48,13 @@ export const FEATURE_LABELS: Record<Feature, string> = {
 };
 
 export interface NavEntry {
-	href: string;
+	href?: string;
 	label: string;
 	feature: Feature | null; // null = always shown
 	/** Visually indent the entry as a sub-item under the preceding entry. */
 	indent?: boolean;
+	/** Render as a non-clickable sub-header (no href), e.g. "Trust Marks". */
+	header?: boolean;
 }
 
 export interface NavGroup {
@@ -98,9 +100,10 @@ export const NAV: NavGroup[] = [
 	{
 		title: 'Federation',
 		items: [
-			{ href: '/trust-marks/types', label: 'Trust Marks · Types', feature: 'trust_mark_types' },
-			{ href: '/trust-marks/issuers', label: 'Trust Marks · Issuers', feature: 'trust_mark_issuers' },
-			{ href: '/trust-marks/owners', label: 'Trust Marks · Owners', feature: 'trust_mark_owners' }
+			{ label: 'Trust Marks', feature: null, header: true },
+			{ href: '/trust-marks/types', label: 'Types', feature: 'trust_mark_types', indent: true },
+			{ href: '/trust-marks/issuers', label: 'Issuers', feature: 'trust_mark_issuers', indent: true },
+			{ href: '/trust-marks/owners', label: 'Owners', feature: 'trust_mark_owners', indent: true }
 		]
 	},
 	{

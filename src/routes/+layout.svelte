@@ -80,14 +80,17 @@
 			</div>
 			<nav>
 				{#each NAV as group (group.title)}
-					{#if group.items.some((i) => featureState(i.feature) === 'supported')}
+					{#if group.items.some((i) => !i.header && featureState(i.feature) === 'supported')}
 						<div class="group">{group.title}</div>
-						{#each group.items as item (item.href)}
-							{#if featureState(item.feature) === 'supported'}
+						{#each group.items as item (item.label)}
+							{#if item.header}
+								<span class="nav-head">{item.label}</span>
+							{:else if featureState(item.feature) === 'supported'}
 								<a
 									href={item.href}
-									class:active={page.url.pathname === item.href ||
-										(item.href !== '/' && page.url.pathname.startsWith(item.href))}
+									class:active={!!item.href &&
+										(page.url.pathname === item.href ||
+											(item.href !== '/' && page.url.pathname.startsWith(item.href)))}
 									class:nav-sub={item.indent}
 								>
 									{item.label}
@@ -225,6 +228,15 @@
 		padding-left: 12px;
 		border-inline-start: 1px solid var(--border);
 		font-size: 12px;
+	}
+	.nav-head {
+		display: block;
+		font-size: 11px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.6px;
+		color: var(--fg);
+		padding: 7px 10px 4px;
 	}
 
 	.foot {
