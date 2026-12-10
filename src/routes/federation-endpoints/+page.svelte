@@ -450,10 +450,6 @@
 											<span class="lbl" title="Max queued proactive resolve jobs.">Queue size ⓘ</span>
 											<input class="input" type="number" min="0" value={(prGet('queue_size') as number | undefined) ?? ''} onchange={(e) => { const s = (e.currentTarget as HTMLInputElement).value; const n = Number(s); prSet('queue_size', s === '' || Number.isNaN(n) ? undefined : n); }} />
 										</label>
-										<label class="field">
-											<span class="lbl" title="Directory where resolved responses are persisted for later replay.">Response storage dir ⓘ</span>
-											<input class="input" placeholder="/var/lib/lighthouse/responses" value={(prGet('response_storage_dir') as string | undefined) ?? ''} onchange={(e) => prSet('response_storage_dir', (e.currentTarget as HTMLInputElement).value)} />
-										</label>
 										<label class="cfg-row">
 											<input class="checkbox" type="checkbox" checked={prGet('response_storage_store_json') === true} onchange={(e) => prSet('response_storage_store_json', e.currentTarget.checked)} />
 											<span class="cfg-label">Store JSON responses</span>
