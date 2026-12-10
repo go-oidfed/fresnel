@@ -103,6 +103,14 @@
 
 	const hintListId = $derived(`hints-${path || 'root'}`);
 
+	// Keys already present must not be suggested nor re-added (no duplicates).
+	const availableHints = $derived.by(() => {
+		const base = keyHints?.(path) ?? [];
+		if (!base.length) return [];
+		const o = isObj(value) ? value : {};
+		return base.filter((s) => !(s in o));
+	});
+
 	function reopenRaw(): void {
 		rawText = JSON.stringify(value ?? null, null, 2) ?? '';
 		rawErr = null;
@@ -143,6 +151,11 @@
 	function addKey(): void {
 		const k = newKey.trim();
 		if (!k) return;
+		// no duplicates: refuse to overwrite an existing key
+		if (isObj(value) && k in value) {
+			newKey = '';
+			return;
+		}
 		const explicit = (newKeyType || '') as JsonType | '';
 		const t = explicit || inferType(newKeyValue) || knownType(k) || defaultValueType?.(path, k) || 'string';
 		let v: unknown;
@@ -255,9 +268,9 @@
 					{@render addTypeSel()}
 					<input class="input mono" placeholder="value (auto type)" bind:value={newKeyValue} />
 					<button type="button" class="btn btn-ghost btn-sm" onclick={addKey}>add</button>
-					{#if keyHints?.(path)?.length}
+					{#if availableHints.length}
 						<datalist id={hintListId}>
-							{#each keyHints?.(path) ?? [] as s (s)}<option value={s}></option>{/each}
+							{#each availableHints as s (s)}<option value={s}></option>{/each}
 						</datalist>
 					{/if}
 				</div>
