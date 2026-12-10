@@ -250,7 +250,7 @@
 					<span class="muted">—</span>
 				{/if}
 			{:else if c.key === 'issuers'}
-				{(r as TrustMarkType).trust_mark_issuers?.length ?? 0}
+				{((r as TrustMarkType).trust_mark_issuers?.length ?? 0) === 0 ? '*' : (r as TrustMarkType).trust_mark_issuers?.length}
 			{:else}
 				<span>{((r as Record<string, unknown>)[c.key] as string | number | null | undefined) ?? '—'}</span>
 			{/if}
