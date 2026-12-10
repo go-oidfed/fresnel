@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { apiFetch } from '$lib/api/client';
 	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
+	import {
+		entityTypedPolicySuggestions,
+		entityTypedPolicyKeyHints,
+		entityTypedPolicyDefaultValueType,
+		entityTypedPolicyArrayItemType
+	} from '$lib/editHints';
 	import type { MetadataPolicy } from '$lib/api/types';
 
 	async function load(): Promise<MetadataPolicy> {
@@ -25,6 +31,10 @@
 		load={load}
 		save={save}
 		remove={reset}
+		suggestions={entityTypedPolicySuggestions()}
+		keyHints={entityTypedPolicyKeyHints}
+		defaultValueType={entityTypedPolicyDefaultValueType}
+		arrayItemType={entityTypedPolicyArrayItemType}
 	/>
 	<p class="muted note">
 		This general policy applies to all subordinates that do not have an individual policy defined.

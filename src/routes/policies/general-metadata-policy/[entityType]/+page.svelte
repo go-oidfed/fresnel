@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { apiFetch } from '$lib/api/client';
 	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
+	import { policySuggestions, policyKeyHints, policyDefaultValueType, policyArrayItemType } from '$lib/editHints';
 	import type { MetadataPolicy } from '$lib/api/types';
 
 	const entityType = $derived(String(page.params.entityType));
@@ -32,6 +33,10 @@
 		load={load}
 		save={save}
 		reloadKey={entityType}
+		suggestions={policySuggestions()}
+		keyHints={policyKeyHints}
+		defaultValueType={policyDefaultValueType}
+		arrayItemType={policyArrayItemType}
 	/>
 	<p class="muted note">
 		This surface exists when the instance reports <code>general_metadata_policy_entity_type</code>: the route is

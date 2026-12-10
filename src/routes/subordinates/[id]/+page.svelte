@@ -13,6 +13,16 @@
 	import EntityTypeBadges from '$lib/components/EntityTypeBadges.svelte';
 	import KeyValidityBadge from '$lib/components/KeyValidityBadge.svelte';
 	import { fmtTs } from '$lib/keyTimes';
+	import { METADATA_TYPES } from '$lib/metadata-schema';
+	import {
+		metadataKeyHints,
+		metadataDefaultValueType,
+		metadataArrayItemType,
+		entityTypedPolicySuggestions,
+		entityTypedPolicyKeyHints,
+		entityTypedPolicyDefaultValueType,
+		entityTypedPolicyArrayItemType
+	} from '$lib/editHints';
 	import JsonBlock from '$lib/components/JsonBlock.svelte';
 	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
 	import ConstraintsEditor from '$lib/components/ConstraintsEditor.svelte';
@@ -443,7 +453,17 @@
 
 		{:else if tab === 'metadata'}
 			{#if hasFeature('subordinate_metadata')}
-				<JsonDocEditor title="Metadata" noun="metadata" load={loadMetadata} save={saveMetadata} remove={resetMetadata} />
+				<JsonDocEditor
+					title="Metadata"
+					noun="metadata"
+					load={loadMetadata}
+					save={saveMetadata}
+					remove={resetMetadata}
+					suggestions={[...METADATA_TYPES]}
+					keyHints={metadataKeyHints}
+					defaultValueType={metadataDefaultValueType}
+					arrayItemType={metadataArrayItemType}
+				/>
 			{/if}
 			{#if hasFeature('subordinate_metadata_entity_type')}
 				<div class="card-tight">
@@ -466,13 +486,22 @@
 		{:else if tab === 'metadata-policy'}
 			{#if hasFeature('subordinate_metadata_policy')}
 				<div class="card-tight">
-					<JsonDocEditor title="Metadata policy" noun="metadata policy" load={loadMetaPolicy} save={saveMetaPolicy} remove={resetMetaPolicy}>
+					<JsonDocEditor
+						title="Metadata policy"
+						noun="metadata policy"
+						load={loadMetaPolicy}
+						save={saveMetaPolicy}
+						remove={resetMetaPolicy}
+						suggestions={entityTypedPolicySuggestions()}
+						keyHints={entityTypedPolicyKeyHints}
+						defaultValueType={entityTypedPolicyDefaultValueType}
+						arrayItemType={entityTypedPolicyArrayItemType}
+					>
 						{#snippet actions()}
 							<ConfirmAction
 								label="Replace with general policy"
 								confirmLabel="Confirm replace"
 								size="sm"
-								title="POST /metadata-policy — overwrite this subordinate's policy with the general one"
 								onConfirm={copyGeneralMetaPolicy}
 							/>
 						{/snippet}

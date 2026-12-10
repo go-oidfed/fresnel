@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { apiFetch } from '$lib/api/client';
 	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
+	import {
+		subordinateConfigSuggestions,
+		subordinateConfigKeyHints,
+		subordinateConfigDefaultValueType,
+		subordinateConfigArrayItemType
+	} from '$lib/editHints';
 	import type { SubordinateConfig } from '$lib/api/types';
 
 	async function load(): Promise<SubordinateConfig> {
@@ -26,6 +32,10 @@
 		load={load}
 		save={save}
 		remove={reset}
+		suggestions={subordinateConfigSuggestions()}
+		keyHints={subordinateConfigKeyHints}
+		defaultValueType={subordinateConfigDefaultValueType}
+		arrayItemType={subordinateConfigArrayItemType}
 	/>
 	<p class="muted note">
 		Statement lifetime, additional claims (+ crit), general constraints and general metadata policies applied to
