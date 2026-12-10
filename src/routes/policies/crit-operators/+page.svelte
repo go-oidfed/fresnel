@@ -10,14 +10,23 @@
 	let ops = $state<string[]>([]);
 	let loading = $state(false);
 	let error = $state<ApiError | null>(null);
+
+	// --- POST: add one operator ---
 	let adding = $state('');
 	let addError = $state<string | null>(null);
+	let addBusy = $state(false);
+
+	// --- PUT: replace the whole list ---
+	let listText = $state('[]');
+	let listError = $state<string | null>(null);
+	let listBusy = $state(false);
 
 	async function load(): Promise<void> {
 		loading = true;
 		error = null;
 		try {
 			ops = await apiFetch<MetadataPolicyOperatorName[]>('GET', '/subordinates/metadata-policy-crit');
+			listText = ops.length ? JSON.stringify(ops, null, 2) : '';
 		} catch (e) {
 			error = e instanceof ApiError ? e : new ApiError(0, { error: 'error', error_description: String(e) });
 		} finally {
@@ -29,23 +38,46 @@
 		addError = null;
 		const name = adding.trim();
 		if (!name) return;
+		addBusy = true;
 		try {
-			await apiFetch<void>('POST', '/subordinates/metadata-policy-crit', { body: name });
+			// POST expects a single operator name as a JSON string body.
+			await apiFetch<void>('POST', '/subordinates/metadata-policy-crit', { body: JSON.stringify(name) });
 			adding = '';
-			load();
+			await load();
 		} catch (e) {
 			addError = e instanceof ApiError ? `${e.code} — ${e.description ?? ''}` : String(e);
+		} finally {
+			addBusy = false;
 		}
 	}
 
-	async function setAll(): Promise<void> {
-		await apiFetch<void>('PUT', '/subordinates/metadata-policy-crit', { body: ops });
-		load();
+	async function replaceList(): Promise<void> {
+		listError = null;
+		let names: string[];
+		try {
+			names = JSON.parse(listText || '[]');
+		} catch (e) {
+			listError = `Invalid JSON: ${e instanceof Error ? e.message : String(e)}`;
+			return;
+		}
+		if (!Array.isArray(names) || names.some((n) => typeof n !== 'string')) {
+			listError = 'Expected a JSON array of operator names, e.g. ["except","essential"]';
+			return;
+		}
+		listBusy = true;
+		try {
+			await apiFetch<void>('PUT', '/subordinates/metadata-policy-crit', { body: names.map((n) => n.trim()).filter(Boolean) });
+			await load();
+		} catch (e) {
+			listError = e instanceof ApiError ? `${e.code} — ${e.description ?? ''}` : String(e);
+		} finally {
+			listBusy = false;
+		}
 	}
 
 	async function remove(op: string): Promise<void> {
 		await apiFetch<void>('DELETE', `/subordinates/metadata-policy-crit/${encodeURIComponent(op)}`);
-		load();
+		await load();
 	}
 
 	onMount(load);
@@ -66,12 +98,16 @@
 	<ApiErrorBanner {error} onDismiss={() => (error = null)} />
 
 	<div class="card-tight">
+		<h2>Add one operator · POST</h2>
 		<form class="addrow" onsubmit={(e) => { e.preventDefault(); add(); }}>
-			<input class="input mono" placeholder="operator name, e.g. subset_of" bind:value={adding} />
-			<button class="btn btn-accent btn-sm" type="submit">POST · add</button>
-			<button class="btn btn-ghost btn-sm" type="button" onclick={setAll} title="PUT replaces the whole list with the current table contents">PUT · save list</button>
+			<input class="input mono" placeholder="operator name, e.g. subset_of" bind:value={adding} disabled={addBusy} />
+			<button class="btn btn-accent btn-sm" type="submit" disabled={addBusy}>
+				{#if addBusy}<span class="spinner"></span>{/if}
+				POST · add
+			</button>
 		</form>
 		{#if addError}<div class="err">{addError}</div>{/if}
+		<p class="muted note">POST adds a single operator; the <code>DELETE</code> action per row removes one.</p>
 	</div>
 
 	<DataTable
@@ -89,13 +125,33 @@
 		{/snippet}
 	</DataTable>
 
+	<div class="card-tight">
+		<h2>Replace entire list · PUT</h2>
+		<p class="muted note">PUT replaces the whole list with the JSON array below.</p>
+		<textarea class="input mono lstext" rows="6" bind:value={listText} placeholder='["except", "essential"]'></textarea>
+		<div class="actions">
+			<ConfirmAction
+				label="PUT · replace"
+				confirmLabel="Confirm replace"
+				className="btn-accent"
+				icon=""
+				busy={listBusy}
+				onConfirm={replaceList}
+			/>
+		</div>
+		{#if listError}<div class="err">{listError}</div>{/if}
+	</div>
+
 	<p class="muted note">
 		Operators listed here are advertised as critical in subordinate statements: recipients MUST understand them.
-		<code>PUT</code> replaces the whole list; <code>POST</code> adds one; the per-row action deletes one.
 	</p>
 </div>
 
 <style>
+	h2 {
+		font-size: 14px;
+		margin-bottom: var(--sp-2);
+	}
 	.addrow {
 		display: flex;
 		gap: var(--sp-2);
@@ -105,6 +161,16 @@
 	.addrow .input {
 		flex: 1;
 		min-width: 240px;
+	}
+	.lstext {
+		width: 100%;
+		font-family: var(--mono);
+		font-size: 12px;
+		white-space: pre;
+		resize: vertical;
+	}
+	.actions {
+		margin-top: var(--sp-3);
 	}
 	.err {
 		color: var(--error);

@@ -1,13 +1,19 @@
 <script lang="ts">
 	import { apiFetch } from '$lib/api/client';
-	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
+	import ConstraintsEditor, { type ConstraintsDoc } from '$lib/components/ConstraintsEditor.svelte';
 	import type { Constraints } from '$lib/api/types';
 
-	async function load(): Promise<Constraints> {
-		return apiFetch<Constraints>('GET', '/subordinates/constraints');
+	async function load(): Promise<ConstraintsDoc> {
+		const c = await apiFetch<Constraints | null>('GET', '/subordinates/constraints');
+		return {
+			max_path_length: c?.max_path_length,
+			allowed_entity_types: c?.allowed_entity_types ?? [],
+			permitted: c?.naming_constraints?.permitted ?? [],
+			excluded: c?.naming_constraints?.excluded ?? []
+		};
 	}
-	async function save(method: 'PUT' | 'PATCH', doc: unknown): Promise<Constraints> {
-		return apiFetch<Constraints>(method, '/subordinates/constraints', { body: doc });
+	async function save(doc: Record<string, unknown>): Promise<unknown> {
+		return apiFetch('PUT', '/subordinates/constraints', { body: doc });
 	}
 	async function reset(): Promise<void> {
 		await apiFetch<void>('DELETE', '/subordinates/constraints');
@@ -19,11 +25,7 @@
 		<h1>General Constraints</h1>
 		<p class="muted page-desc">Set the general constraints applied to all subordinate statements.</p>
 	</div>
-	<JsonDocEditor title="General constraints" noun="constraints" load={load} save={save} remove={reset} />
-	<p class="muted note">
-		Constraints applied to subordinate statements: <code>max_path_length</code>, <code>naming_constraints</code>,
-		<code>allowed_entity_types</code>.
-	</p>
+	<ConstraintsEditor title="General constraints" {load} {save} remove={reset} />
 	<p class="muted note">
 		These general constraints apply to all subordinates that do not have individual constraints defined.
 		Per-subordinate constraints can be defined under <a href="/subordinates">Subordinates</a>.

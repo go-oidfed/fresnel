@@ -4,7 +4,7 @@
 
 # Fresnel — Federation Admin Web UI
 
-Dark ops-console admin UI for the Federation Admin API (`admin-spec/lighthouse-openapi.yaml`).
+Dark ops-console admin UI for the Federation Admin API.
 
 **Why the name.** A Fresnel lens is the stepped ring of glass at the heart of a lighthouse:
 it gathers the lamp's light and throws it out as a focused, visible beam. Fresnel sits in the

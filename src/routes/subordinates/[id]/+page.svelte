@@ -190,35 +190,6 @@
 		load();
 	}
 
-	// per-entity-type editors (metadata / metadata-policy)
-	let etField = $state('');
-	let etPayload = $state('');
-	let etKind = $state<'metadata' | 'metadata-policy'>('metadata');
-	let etError = $state<string | null>(null);
-
-	async function saveEntityTyped(): Promise<void> {
-		etError = null;
-		const et = etField.trim();
-		if (!et) {
-			etError = 'Entity type is required';
-			return;
-		}
-		let body: unknown;
-		try {
-			body = JSON.parse(etPayload);
-		} catch (e) {
-			etError = `JSON: ${e instanceof Error ? e.message : String(e)}`;
-			return;
-		}
-		busy = true;
-		try {
-			await apiFetch('PUT', `/subordinates/${id}/${etKind}/${encodeURIComponent(et)}`, { body });
-			load();
-		} finally {
-			busy = false;
-		}
-	}
-
 	// ---------- statement tab ----------
 	let statement = $state<unknown | null>(null);
 	let stmtLoading = $state(false);
@@ -261,8 +232,6 @@
 	}
 
 	const jwksKeys = $derived((details?.jwks as Jwks | undefined)?.keys ?? []);
-	const PLACEHOLDER_META_ET = '{"organization_name":"…"}';
-	const PLACEHOLDER_POLICY_ET = '{"scope":{"superset_of":["openid"]}}';
 </script>
 
 <div class="page">
@@ -465,23 +434,6 @@
 					arrayItemType={metadataArrayItemType}
 				/>
 			{/if}
-			{#if hasFeature('subordinate_metadata_entity_type')}
-				<div class="card-tight">
-					<h2>Metadata for one entity type</h2>
-					<div class="etro">
-						<label class="field">
-							Entity type
-							<input class="input mono" placeholder="federation_entity" bind:value={etField} oninput={() => (etKind = 'metadata')} />
-						</label>
-						<label class="field grow">
-							Metadata JSON
-							<textarea class="textarea" rows="5" bind:value={etPayload} placeholder={PLACEHOLDER_META_ET}></textarea>
-						</label>
-						<button class="btn btn-accent" onclick={saveEntityTyped} disabled={busy}>PUT /metadata/{'{entityType}'}</button>
-					</div>
-					{#if etError}<div class="err">{etError}</div>{/if}
-				</div>
-			{/if}
 
 		{:else if tab === 'metadata-policy'}
 			{#if hasFeature('subordinate_metadata_policy')}
@@ -507,24 +459,7 @@
 						{/snippet}
 					</JsonDocEditor>
 				</div>
-			{/if}
-			{#if hasFeature('subordinate_metadata_policy_entity_type')}
-				<div class="card-tight">
-					<h2>Metadata policy for one entity type</h2>
-					<div class="etro">
-						<label class="field">
-							Entity type
-							<input class="input mono" placeholder="openid_provider" bind:value={etField} oninput={() => (etKind = 'metadata-policy')} />
-						</label>
-						<label class="field grow">
-							Policy JSON
-							<textarea class="textarea" rows="5" bind:value={etPayload} placeholder={PLACEHOLDER_POLICY_ET}></textarea>
-						</label>
-						<button class="btn btn-accent" onclick={saveEntityTyped} disabled={busy}>PUT /metadata-policy/{'{entityType}'}</button>
-					</div>
-					{#if etError}<div class="err">{etError}</div>{/if}
-				</div>
-			{/if}
+				{/if}
 
 		{:else if tab === 'constraints'}
 			{#if hasFeature('subordinate_constraints')}
@@ -641,27 +576,6 @@
 		padding: 10px 12px;
 		font-size: 13px;
 		margin-bottom: var(--sp-3);
-	}
-	.etro {
-		display: flex;
-		gap: var(--sp-3);
-		align-items: flex-start;
-		flex-wrap: wrap;
-		margin-top: var(--sp-3);
-	}
-	.grow {
-		flex: 1;
-		min-width: 260px;
-	}
-	.err {
-		color: var(--error);
-		font-size: 12px;
-		font-family: var(--mono);
-		margin-top: var(--sp-2);
-	}
-	.note {
-		font-size: 12.5px;
-		margin-top: var(--sp-3);
 	}
 	.claimtoggle {
 		margin: -6px 0 var(--sp-2);

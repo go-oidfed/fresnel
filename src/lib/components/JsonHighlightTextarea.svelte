@@ -60,6 +60,10 @@
 <style>
 	.hlwrap {
 		position: relative;
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
 	}
 	.hl,
 	.ta {
@@ -90,11 +94,11 @@
 		position: relative;
 		display: block;
 		width: 100%;
+		flex: 1 1 auto;
 		min-height: 40px;
 		background: transparent;
 		color: transparent;
 		caret-color: var(--fg);
-		resize: vertical;
 		overflow: auto;
 	}
 	.ta::placeholder {

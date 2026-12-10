@@ -190,17 +190,19 @@
 				<JsonFormEditor value={parsedDoc} onchange={onFormChange} {keyHints} {defaultValueType} {arrayItemType} />
 			</div>
 		{:else}
-			<JsonRawEditor
-				value={text}
-				onchange={(t) => {
-					text = t;
-					dirty = true;
-				}}
-				onblur={parse}
-				{keyHints}
-				{suggestions}
-				rows={12}
-			/>
+			<div class="formwrap">
+				<JsonRawEditor
+					value={text}
+					onchange={(t) => {
+						text = t;
+						dirty = true;
+					}}
+					onblur={parse}
+					{keyHints}
+					{suggestions}
+					rows={12}
+				/>
+			</div>
 			{#if parseError}<div class="perr">JSON: {parseError}</div>{/if}
 		{/if}
 		<div class="actions">
@@ -298,12 +300,25 @@
 		color: var(--fg);
 	}
 	.formwrap {
-		max-height: 440px;
-		overflow: auto;
+		height: max(240px, calc(100dvh - 300px));
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
 		border: 1px solid var(--border);
 		border-radius: var(--r-sm);
 		padding: var(--sp-2);
 		background: var(--surface);
+	}
+	.formwrap :global(.jfed) {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow: auto;
+	}
+	.formwrap :global(.rel) {
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
 	}
 	.note {
 		font-size: 12px;
