@@ -1,19 +1,34 @@
 # Fresnel runtime configuration. Deep-merged over built-in defaults, so a
 # partial file is fine and a missing file just means defaults. Structured,
 # nested options go here — anything that doesn't fit a flat env string.
-admin:
-  apiBase: http://localhost:7672/api/admin/v2
+#
+# The frontend can talk to one or more admin API deployments from the same
+# build. Each entry under `deployments:` gets its own base URL, auth method,
+# and theme accent. When several are configured the login screen shows a
+# picker; with a single entry it is used directly. `auth:`/`theme:` at the top
+# level are shared defaults that a deployment may override.
+
+# Shared defaults (optional; per-deployment sections may override).
+auth:
+  # Auth method for the login screen: "basic" = username + password, "token" =
+  # token header. A deployment may fix its own.
+  method: basic
+  # Header used for token auth.
+  tokenHeader: Authorization
+  # Prefix on the auth header (empty = raw token).
+  tokenPrefix: Bearer
 
 theme:
   # Accent color (any CSS color). Drives links, active states, primary buttons,
   # and highlights. Quote it — YAML would treat a bare #... as a comment.
   accent: "#F59E0B"
 
-auth:
-  # Fixed auth method for this deployment; the login screen does not let users
-  # pick one. "basic" = username + password, "token" = token header.
-  method: basic
-  # Header used for token auth.
-  tokenHeader: Authorization
-  # Prefix on the auth header (empty = raw token).
-  tokenPrefix: Bearer
+deployments:
+  # `name` is shown in the login-screen picker (defaults to the apiBase host).
+  - name: Local lighthouse
+    apiBase: http://localhost:7672/api/admin/v2
+    # Each deployment may override auth and/or theme, e.g.:
+    # auth:
+    #   method: token
+    # theme:
+    #   accent: "#7F9CF5"

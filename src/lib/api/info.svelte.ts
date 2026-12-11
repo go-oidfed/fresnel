@@ -4,6 +4,7 @@
 // State lives in a non-exported $state object; components read it through
 // useInfo() (returning the reactive object) and use hasFeature().
 import { apiFetch } from './client';
+import { onEndpointChange } from '$lib/config.svelte';
 import type { Feature, FeatureState, Info, Privileges } from './types';
 
 export interface InfoState {
@@ -91,3 +92,7 @@ export function resetInfo(): void {
 	_info.error = null;
 	_info.loading = false;
 }
+
+// The capability set belongs to the active endpoint; switching deployments
+// (login screen picker) must not keep the previous one's /info.
+onEndpointChange(() => resetInfo());

@@ -31,8 +31,10 @@
 				<dd class="kv-value">{info.info.api_version}</dd>
 				<dt>Connected as</dt>
 				<dd class="kv-value">{auth.value?.mode === 'basic' ? `${auth.value.user} (basic)` : auth.value?.mode === 'session' ? `${auth.value.user} (session token)` : `token (${auth.value?.user ?? ''})`}</dd>
+				<dt>Deployment</dt>
+				<dd class="kv-value">{config().value.endpoint.name}</dd>
 				<dt>Base URL</dt>
-				<dd class="kv-value">{config().value.admin.apiBase}</dd>
+				<dd class="kv-value">{config().value.endpoint.apiBase}</dd>
 				<dt>Privileges</dt>
 				<dd class="kv-value">
 					{#if info.info.privileges}

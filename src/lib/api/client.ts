@@ -21,7 +21,7 @@ export interface FetchOptions {
 }
 
 function buildUrl(path: string, query?: Query): string {
-	const url = config().value.admin.apiBase + path;
+	const url = config().value.endpoint.apiBase + path;
 	if (!query) return url;
 	const params = new URLSearchParams();
 	for (const [k, v] of Object.entries(query)) {

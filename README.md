@@ -97,34 +97,50 @@ in any requested range.
 > Pick a browser-allowed port: 6000 and 6665–6669 are Chrome/Firefox restricted ports —
 > `fetch` to them fails with `ERR_UNSAFE_PORT` / "NetworkError" while curl works fine.
 
-Then set `admin.apiBase` in `static/config.yaml` to `http://localhost:<port>/api/admin/v2`,
-run `npm run dev`, and sign in (with `MOCK_AUTH=1`: `admin` / `admin`; otherwise any
-username/password).
+Then set the deployment's `apiBase` in `static/config.yaml` to
+`http://localhost:<port>/api/admin/v2`, run `npm run dev`, and sign in (with
+`MOCK_AUTH=1`: `admin` / `admin`; otherwise any username/password). Run several
+mock servers on different ports and list them all under `deployments:` to try
+the login-screen deployment picker.
 
 ## Configuration (`static/config.yaml`)
 
 Runtime configuration is read from a YAML file served from `static/` (so it can be edited
-on an existing deployment without rebuilding). Values are parsed and merged over built-in
-defaults, so the file may be partial; structured/nested options are supported — anything
-that doesn't fit a flat env string belongs here. A missing file just means defaults.
+on an existing deployment without rebuilding). One build can target **any number of admin
+API deployments**: the file lists them under `deployments:`, each with its own base URL,
+auth method and theme accent. When several are configured the login screen offers a
+deployment picker; with a single entry it is used directly and no picker appears. Values
+are parsed and merged over built-in defaults, so the file may be partial; structured/
+nested options are supported — anything that doesn't fit a flat env string belongs here.
+A missing file just means defaults.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `admin.apiBase` | `http://localhost:8765/api/admin/v2` | API base URL (fixed — not user-editable on the login screen) |
-| `auth.method` | `basic` | Auth method the login screen uses: `basic` (username + password; uses `POST /login` session tokens when the instance supports them, else legacy Basic) or `token` (paste a service token) |
+| `auth.method` | `basic` | *Shared* auth method: `basic` (username + password; uses `POST /login` session tokens when the instance supports them, else legacy Basic) or `token` (paste a service token). Per-deployment `auth` sections may override. |
 | `auth.tokenHeader` | `Authorization` | Token auth header name |
 | `auth.tokenPrefix` | `Bearer` | Prefix prepended to the token on `Authorization`; empty = raw token |
-| `theme.accent` | `#F59E0B` | Accent color (any CSS color); drives links, active nav, primary buttons, highlights |
+| `theme.accent` | `#F59E0B` | Shared accent color (any CSS color); per-deployment `theme` sections may override |
+| `deployments[].name` | apiBase host | Label shown in the login-screen picker |
+| `deployments[].apiBase` | — | Base URL of this deployment's admin API, up to `/api/admin/v2` |
+| `deployments[].auth` / `deployments[].theme` | shared values | Per-deployment overrides |
 
 ```yaml
-admin:
-  apiBase: http://localhost:8765/api/admin/v2
-theme:
-  accent: "#F59E0B"   # any CSS color; quote it so YAML doesn't read # as a comment
 auth:
-  method: basic            # basic | token — fixed by config, not user-selectable
-  tokenHeader: Authorization  # header name for token auth
-  tokenPrefix: Bearer         # prefix on that header; empty = raw token
+  method: basic            # shared default; a deployment may override
+  tokenHeader: Authorization
+  tokenPrefix: Bearer      # empty = raw token
+theme:
+  accent: "#F59E0B"        # any CSS color; quote it so YAML doesn't read # as a comment
+
+deployments:
+  - name: Local lighthouse          # shown in the login picker when > 1
+    apiBase: http://localhost:2912/api/admin/v2
+  - name: Production
+    apiBase: https://federation.example.org/api/admin/v2
+    auth:
+      method: token                 # this deployment needs a service token
+    theme:
+      accent: "#7F9CF5"             # and a different accent
 ```
 
 ## Types

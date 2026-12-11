@@ -31,7 +31,12 @@
 	});
 
 	$effect(() => {
-		if (!isAuthenticated() && page.url.pathname !== '/login') goto('/login', { replaceState: true });
+		// The stored session only resolves once /config.yaml has been parsed
+		// (it belongs to a specific endpoint), so do not bounce to the login
+		// screen before the config is ready.
+		if (config().ready && !isAuthenticated() && page.url.pathname !== '/login') {
+			goto('/login', { replaceState: true });
+		}
 	});
 
 	// Load /info once per app start, and only after config has resolved: until

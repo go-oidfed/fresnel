@@ -12,7 +12,7 @@
 // State lives in a non-exported $state object (exported state may not be
 // reassigned); components read it through useAuth(), which returns the
 // reactive object.
-import { config } from '$lib/config.svelte';
+import { config, onEndpointChange } from '$lib/config.svelte';
 import { ApiError, toApiError } from './errors';
 import type { Info } from './types';
 
@@ -23,18 +23,27 @@ export interface AuthState {
 	user: string; // session/basic: username; token: free label for display
 	credential: string; // session: the access token; basic: password; token: the token
 	baseUrl: string;
+	/** apiBase of the deployment this session belongs to (sessions never leak across endpoints). */
+	endpoint: string;
 	/** Session-token expiry (epoch ms); undefined for basic/token auth. */
 	expiresAt?: number;
 }
 
 const STORAGE_KEY = 'fed-admin-auth';
 
+const authEndpoint = () => config().value.endpoint.apiBase;
+
 function load(): AuthState | null {
+	if (!config().ready) return null;
 	try {
 		const raw = sessionStorage.getItem(STORAGE_KEY);
 		if (!raw) return null;
 		const v = JSON.parse(raw) as AuthState;
-		if (typeof v?.credential === 'string' && (v.mode === 'session' || v.mode === 'basic' || v.mode === 'token')) {
+		if (
+			typeof v?.credential === 'string' &&
+			(v.mode === 'session' || v.mode === 'basic' || v.mode === 'token') &&
+			(v.endpoint ?? '') === authEndpoint()
+		) {
 			return v;
 		}
 		return null;
@@ -59,6 +68,14 @@ function persist(): void {
 	else sessionStorage.removeItem(STORAGE_KEY);
 }
 
+// A session belongs to one endpoint; when the active endpoint changes (login
+// screen picker) reload from storage — the previous endpoint's session must
+// not carry over. Also fires once after /config.yaml resolves, when load()
+// can finally match the stored endpoint.
+onEndpointChange(() => {
+	_auth.value = load();
+});
+
 export function isAuthenticated(): boolean {
 	return _auth.value !== null;
 }
@@ -69,7 +86,7 @@ export function authHeaders(): Record<string, string> {
 	if (!a) return {};
 	if (a.mode === 'session') return { Authorization: 'Bearer ' + a.credential };
 	if (a.mode === 'token') {
-		const { tokenHeader, tokenPrefix } = config().value.auth;
+		const { tokenHeader, tokenPrefix } = config().value.endpoint.auth;
 		if (tokenHeader.toLowerCase() === 'authorization') {
 			const prefix = tokenPrefix ? `${tokenPrefix} ` : '';
 			return { Authorization: prefix + a.credential };
@@ -82,7 +99,7 @@ export function authHeaders(): Record<string, string> {
 /** Explicit header for probing before the session exists (login screen). */
 function probeHeaders(mode: AuthMode, user: string, credential: string): Record<string, string> {
 	if (mode === 'basic') return { Authorization: 'Basic ' + btoa(`${user}:${credential}`) };
-	const { tokenHeader, tokenPrefix } = config().value.auth;
+	const { tokenHeader, tokenPrefix } = config().value.endpoint.auth;
 	if (tokenHeader.toLowerCase() === 'authorization') {
 		const prefix = tokenPrefix ? `${tokenPrefix} ` : '';
 		return { Authorization: prefix + credential };
@@ -126,6 +143,7 @@ export async function login(
 				user,
 				credential: session.accessToken as string,
 				baseUrl: base,
+				endpoint: authEndpoint(),
 				expiresAt: Date.now() + (session.expiresIn ?? 0) * 1000
 			};
 			persist();
@@ -214,7 +232,13 @@ async function legacyLogin(baseUrl: string, mode: AuthMode, user: string, creden
 			verified = probe === 'verified';
 		}
 
-		_auth.value = { mode, user: mode === 'token' ? credential : user, credential, baseUrl: base };
+		_auth.value = {
+			mode,
+			user: mode === 'token' ? credential : user,
+			credential,
+			baseUrl: base,
+			endpoint: authEndpoint()
+		};
 		persist();
 		return { ok: true, info, challenged, verified };
 	} catch (e) {
@@ -242,7 +266,7 @@ export async function checkSession(): Promise<{ ok: boolean; info?: Info; error?
 	const a = _auth.value;
 	if (!a) return { ok: false, error: 'not logged in' };
 	try {
-		const res = await fetch(`${config().value.admin.apiBase}/info`, { headers: authHeaders() });
+		const res = await fetch(`${config().value.endpoint.apiBase}/info`, { headers: authHeaders() });
 		if (res.status === 401) return { ok: false, error: 'session expired (401)' };
 		const err = await toApiError(res);
 		if (err) return { ok: false, error: err.description || err.code || `HTTP ${err.status}` };
@@ -260,7 +284,7 @@ export async function logout(): Promise<void> {
 	const a = _auth.value;
 	if (a?.mode === 'session') {
 		try {
-			await fetch(`${config().value.admin.apiBase}/logout`, {
+			await fetch(`${config().value.endpoint.apiBase}/logout`, {
 				method: 'POST',
 				headers: { Authorization: 'Bearer ' + a.credential },
 				signal: AbortSignal.timeout(5000)

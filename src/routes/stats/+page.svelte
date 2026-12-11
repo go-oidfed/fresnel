@@ -273,7 +273,7 @@
 		if (q.to) params.set('to', q.to);
 		params.set('format', format);
 		try {
-			const res = await fetch(`${config().value.admin.apiBase}/stats/export?${params}`, { headers: authHeaders() });
+			const res = await fetch(`${config().value.endpoint.apiBase}/stats/export?${params}`, { headers: authHeaders() });
 			if (!res.ok) throw new Error(`export failed (HTTP ${res.status})`);
 			const blob = await res.blob();
 			const url = URL.createObjectURL(blob);

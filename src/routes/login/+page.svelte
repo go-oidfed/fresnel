@@ -2,16 +2,19 @@
 	import { goto } from '$app/navigation';
 	import { login } from '$lib/api/auth.svelte';
 	import { loadInfo } from '$lib/api/info.svelte';
-	import { config } from '$lib/config.svelte';
+	import { config, selectEndpoint } from '$lib/config.svelte';
 	import type { LoginResult } from '$lib/api/auth.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 
-	// API base and auth method are fixed by config (see static/config.yaml);
-	// the login screen only collects the credentials.
+	// The login screen targets the active deployment: when several are
+	// configured, the picker below switches the endpoint (apiBase, auth method,
+	// and theme accent all follow it). Credentials are collected per endpoint.
 	const cfg = $derived(config().value);
-	const apiBase = $derived(cfg.admin.apiBase);
-	const mode = $derived(cfg.auth.method);
+	const deployments = $derived(cfg.deployments);
+	const endpoint = $derived(cfg.endpoint);
+	const apiBase = $derived(endpoint.apiBase);
+	const mode = $derived(endpoint.auth.method);
 	let user = $state('');
 	let credential = $state('');
 	let busy = $state(false);
@@ -55,11 +58,26 @@
 		<img class="logo" src="/fresnel.svg" alt="Fresnel logo" />
 		<div>
 			<h1>Fresnel</h1>
-			<div class="muted">Sign in to the admin API</div>
+			<div class="muted">Sign in to <span class="mono">{endpoint.name}</span></div>
 		</div>
 	</div>
 
 	<form class="form" onsubmit={(e) => { e.preventDefault(); submit(); }}>
+		{#if deployments.length > 1}
+			<label class="field">
+				Deployment
+				<select
+					class="select"
+					id="login-endpoint"
+					value={endpoint.apiBase}
+					onchange={(e) => selectEndpoint((e.currentTarget as HTMLSelectElement).value)}
+				>
+					{#each deployments as d (d.apiBase)}
+						<option value={d.apiBase}>{d.name} · {d.apiBase}</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
 		{#if mode === 'basic'}
 			<label class="field">
 				Username
@@ -74,8 +92,8 @@
 				Token
 				<input class="input mono" id="login-cred" type="password" bind:value={credential} autocomplete="off" placeholder="Bearer token" />
 				<span class="helper">
-					Sent via the <span class="mono">{cfg.auth.tokenHeader}</span> header
-					({#if cfg.auth.tokenHeader.toLowerCase() === 'authorization'}as <span class="mono">{cfg.auth.tokenPrefix || ''} &lt;token&gt;</span>{:else}raw{/if}) — set in <code>static/config.yaml</code>.
+					Sent via the <span class="mono">{endpoint.auth.tokenHeader}</span> header
+					({#if endpoint.auth.tokenHeader.toLowerCase() === 'authorization'}as <span class="mono">{endpoint.auth.tokenPrefix || ''} &lt;token&gt;</span>{:else}raw{/if}) — set in <code>static/config.yaml</code>.
 				</span>
 			</label>
 		{/if}
