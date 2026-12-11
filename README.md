@@ -58,6 +58,15 @@ npm run check      # svelte-kit sync + svelte-check
 npm run build      # adapter-static SPA → build/ (fallback index.html)
 ```
 
+Or run the container (multi-arch image published to `oidfed/fresnel` on tag/branch push):
+
+```bash
+docker run -p 8080:80 oidfed/fresnel
+```
+
+Runtime configuration stays editable without rebuilding: mount your own `static/config.yaml`
+content at `/usr/share/nginx/html/config.yaml` (a missing file just means defaults).
+
 Login targets the instance configured in `static/config.yaml` (`admin.apiBase`) — point the
 config at any conforming instance (lighthouse or a mock) and sign in.
 

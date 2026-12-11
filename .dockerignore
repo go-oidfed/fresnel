@@ -1,0 +1,12 @@
+.git
+.gitignore
+.svelte-kit
+node_modules
+build
+.idea
+.junie
+.dockerignore
+Dockerfile
+.github
+*.log
+.env

@@ -1,0 +1,18 @@
+services:
+  fresnel:
+    # Prebuilt multi-arch image (Docker Hub)…
+    image: oidfed/fresnel
+    # …or build locally from this repo's Dockerfile instead:
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile
+    ports:
+      - "${FRESNEL_PORT:-8080}:80"
+    restart: unless-stopped
+    # Point the UI at your Lighthouse instance, or any other admin API.
+    # Runtime config is read from /usr/share/nginx/html/config.yaml. The repo's
+    # static/config.yaml is always mounted so edits take effect on container
+    # restart without rebuilding — set admin.apiBase/auth/theme there.
+    # (A missing file just means defaults; apiBase → http://localhost:8765/api/admin/v2.)
+    volumes:
+      - ./static/config.yaml:/usr/share/nginx/html/config.yaml:ro
