@@ -18,7 +18,7 @@
     "svelte": "^5.19.0",
     "svelte-check": "^4.1.1",
     "typescript": "^5.7.3",
-    "vite": "^6.0.5"
+    "vite": "^8.4.2"
   },
   "dependencies": {
     "yaml": "^2.9.1"
