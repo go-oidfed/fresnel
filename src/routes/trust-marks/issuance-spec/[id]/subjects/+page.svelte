@@ -5,13 +5,12 @@
 	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
 	import DataTable from '$lib/components/DataTable.svelte';
 	import RecordForm from '$lib/components/RecordForm.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import AdditionalClaimsEditor from '$lib/components/AdditionalClaimsEditor.svelte';
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
 	import type { TrustMarkSubject } from '$lib/api/types';
 	import { ENTITY_STATUSES } from '$lib/api/types';
 	import { onMount } from 'svelte';
-	import { hasFeature } from '$lib/api/info.svelte';
 
 	const specId = $derived(String(page.params.id));
 	const base = $derived(`/trust-marks/issuance-spec/${specId}`);
@@ -49,39 +48,50 @@
 		}
 	}
 
-	async function update(payload: Record<string, unknown>): Promise<void> {
+	// ---- bespoke edit (merge-patch + compare-and-swap on status) ----
+	let eStatus = $state('');
+	let eDescription = $state('');
+	let eClaims = $state<Record<string, unknown> | null>(null);
+	let eErr = $state<string | null>(null);
+
+	function openEdit(s: TrustMarkSubject): void {
+		editing = s;
+		eStatus = s.status;
+		eDescription = s.description ?? '';
+		eClaims = s.additional_claims ?? null;
+		eErr = null;
+	}
+
+	async function update(): Promise<void> {
 		if (!editing) return;
+		eErr = null;
+		const payload: Record<string, unknown> = {
+			// Always guard the status change with CAS using the current status as
+			// the expected value (mirrors the subordinate status flow).
+			status: eStatus,
+			expected_status: editing.status
+		};
+		if (eDescription.trim()) payload.description = eDescription.trim();
+		else payload.description = null; // clear
+		if (eClaims && Object.keys(eClaims).length) payload.additional_claims = eClaims;
+		else payload.additional_claims = null; // clear
 		busy = true;
 		try {
 			await apiFetch<TrustMarkSubject>('PATCH', `${base}/subjects/${editing.id}`, { body: payload });
 			editing = null;
 			load();
+		} catch (e) {
+			eErr = e instanceof ApiError ? `${e.code} — ${e.description ?? ''}`.trim() : e instanceof Error ? e.message : String(e);
 		} finally {
 			busy = false;
 		}
 	}
 
-	async function del(s: TrustMarkSubject | null): Promise<void> {
-		if (!s) return;
-		await apiFetch<void>('DELETE', `${base}/subjects/${s.id}`);
-		editing = null;
-		load();
-	}
-
 	const CREATE_FIELDS: FieldConfig[] = [
 		{ name: 'entity_id', label: 'Entity ID', required: true, placeholder: 'https://subject.example.org' },
 		{ name: 'status', label: 'Status', type: 'select', options: [...ENTITY_STATUSES], required: true },
-		{ name: 'description', label: 'Description' },
-		{ name: 'additional_claims', label: 'Additional claims', type: 'json', rows: 4, jsonHint: '{"level":"premium"}' }
+		{ name: 'description', label: 'Description' }
 	];
-	const EDIT_FIELDS = $derived<FieldConfig[]>([
-		{ name: 'status', label: 'Status', type: 'select', options: [...ENTITY_STATUSES], required: true },
-		...(hasFeature('conditional_status')
-			? [{ name: 'expected_status', label: 'Expected status (CAS)', type: 'select' as const, options: [...ENTITY_STATUSES] }]
-			: []),
-		{ name: 'description', label: 'Description', nullable: true },
-		{ name: 'additional_claims', label: 'Additional claims', type: 'json', rows: 4, nullable: true }
-	]);
 
 	onMount(load);
 </script>
@@ -122,13 +132,16 @@
 			{ key: 'id', label: 'Id', class: 'num' },
 			{ key: 'entity_id', label: 'Entity ID' },
 			{ key: 'status', label: 'Status' },
-			{ key: 'description', label: 'Description' }
+			{ key: 'description', label: 'Description' },
+			{ key: 'claims', label: 'Additional claims', class: 'num' }
 		]}
-		onRowClick={(r) => (editing = r as TrustMarkSubject)}
+		onRowClick={(r) => openEdit(r as TrustMarkSubject)}
 	>
 		{#snippet cell(c, r)}
 			{#if c.key === 'status'}
 				<StatusBadge status={(r as TrustMarkSubject).status} />
+			{:else if c.key === 'claims'}
+				{((r as TrustMarkSubject).additional_claims ? Object.keys((r as TrustMarkSubject).additional_claims as object).length : 0) || '—'}
 			{:else}
 				<span>{((r as Record<string, unknown>)[c.key] as string | number | null | undefined) ?? '—'}</span>
 			{/if}
@@ -145,9 +158,34 @@
 				{#if creating}
 					<RecordForm config={{ fields: CREATE_FIELDS }} value={{}} submitLabel="Create" submitting={busy} onSubmit={create} onCancel={() => (creating = false)} />
 				{:else if editing}
-					<RecordForm config={{ fields: EDIT_FIELDS }} value={editing} submitLabel="Update" submitting={busy} onSubmit={update} onCancel={() => (editing = null)} />
-					<hr />
-					<ConfirmAction label="Delete this subject" onConfirm={() => del(editing)} busy={busy} icon="🗑" />
+					<form class="form" onsubmit={(e) => { e.preventDefault(); update(); }}>
+						<label class="field">
+							<span class="lbl">Entity ID</span>
+							<input class="input mono" value={editing.entity_id} disabled />
+						</label>
+						<label class="field">
+							<span class="lbl">Status</span>
+							<select class="select" bind:value={eStatus}>
+								{#each ENTITY_STATUSES as s (s)}
+									<option value={s}>{s}</option>
+								{/each}
+							</select>
+							<span class="helper">The change is conditional (compare-and-swap) against the current status.</span>
+						</label>
+						<label class="field">
+							<span class="lbl">Description</span>
+							<input class="input" bind:value={eDescription} />
+						</label>
+						<div class="field">
+							<span class="lbl">Additional claims</span>
+							<AdditionalClaimsEditor value={eClaims} onchange={(v) => (eClaims = v)} />
+						</div>
+						{#if eErr}<div class="err">{eErr}</div>{/if}
+						<div class="actions">
+							<button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button>
+							<button class="btn btn-accent" type="submit" disabled={busy}>{#if busy}<span class="spinner"></span>{/if}Update</button>
+						</div>
+					</form>
 				{/if}
 			</div>
 		</div>
@@ -160,5 +198,30 @@
 		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 		gap: var(--sp-3);
 		align-items: end;
+	}
+	.form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-4);
+	}
+	.lbl {
+		font-size: 12.5px;
+		font-weight: 600;
+	}
+	.helper {
+		display: block;
+		font-size: 11.5px;
+		color: var(--muted);
+		margin-top: 4px;
+	}
+	.actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--sp-2);
+	}
+	.err {
+		color: var(--error);
+		font-size: 12px;
+		font-family: var(--mono);
 	}
 </style>

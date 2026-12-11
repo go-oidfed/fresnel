@@ -1,107 +1,87 @@
 <script lang="ts">
 	// Editor for EligibilityConfig (trust mark issuance specs). Gated by the
-	// `eligibility_check` feature; when absent the field is not offered at all.
+	// `eligibility_check` feature. Modes are explained in the dropdown; when
+	// `db_only` is chosen the checker fields are hidden (the DB is the only
+	// source) and the entity checker reuses the enroll endpoint's editor.
+	import EntityCheckerEditor from './EntityCheckerEditor.svelte';
 	import type { EligibilityConfig } from '$lib/api/types';
 
 	let {
 		value,
-		onchange
-	}: { value: EligibilityConfig | null | undefined; onchange: (v: EligibilityConfig | null) => void } =
-		$props();
+		onchange,
+		anchors = []
+	}: {
+		value: EligibilityConfig | null | undefined;
+		onchange: (v: EligibilityConfig | null) => void;
+		anchors?: string[];
+	} = $props();
 
-	const CHECKER_TYPES = ['none', 'db_list', 'trust_mark', 'trust_path', 'authority_hints', 'entity_id', 'http_list', 'http_list_jwt', 'multiple_and', 'multiple_or'] as const;
-	const MODES = ['db_only', 'check_only', 'db_or_check', 'db_and_check', 'custom'] as const;
+	const MODES = [
+		{ v: 'db_only', label: 'DB only (default)', help: 'Checks only the trust mark subject database.' },
+		{ v: 'check_only', label: 'Checker only', help: 'Runs only the entity checker; the database is ignored.' },
+		{ v: 'db_or_check', label: 'DB or checker', help: 'Checks the database first, falls back to the entity checker.' },
+		{ v: 'db_and_check', label: 'DB and checker', help: 'Requires both DB active status AND the checker to pass.' },
+		{ v: 'custom', label: 'Custom composition', help: 'Uses a fully custom checker configuration.' }
+	] as const;
 
-	let configText = $state(initialText(value, 'config'));
-	let parseError = $state<string | null>(null);
-	let modeSel = $state<EligibilityConfig['mode']>(initialMode(value));
-	let checkerSel = $state(initialChecker(value));
-	let ttlInput = $state(String(initialTtl(value)));
-	const CONFIG_PLACEHOLDER = '{"trust_anchors":[{"entity_id":"https://ta.example.org"}]}';
-
-	function initialText(v: EligibilityConfig | null | undefined, _tag: string): string {
-		return JSON.stringify(v?.checker?.config ?? {}, null, 2);
-	}
-	function initialMode(v: EligibilityConfig | null | undefined): EligibilityConfig['mode'] {
-		return v?.mode ?? 'db_only';
-	}
-	function initialChecker(v: EligibilityConfig | null | undefined): string {
-		return v?.checker?.type ?? 'none';
-	}
-	function initialTtl(v: EligibilityConfig | null | undefined): number {
-		return v?.check_cache_ttl ?? 10;
-	}
+	let modeSel = $state<EligibilityConfig['mode']>(value?.mode ?? 'db_only');
+	let checkerDef = $state<{ type: string; config?: Record<string, unknown> }>({
+		type: value?.checker?.type ?? 'none',
+		...(value?.checker?.config !== undefined && value?.checker?.config !== null
+			? { config: value.checker.config as Record<string, unknown> }
+			: {})
+	});
+	let ttlInput = $state(String(value?.check_cache_ttl ?? 10));
 
 	function emit(): void {
-		const parsed = parseConfig();
-		if (parseError) return;
 		const next: EligibilityConfig = {
 			mode: modeSel,
-			checker: { type: checkerSel, ...(parsed ? { config: parsed } : {}) },
+			checker: { type: checkerDef.type, ...(checkerDef.config !== undefined ? { config: checkerDef.config } : {}) },
 			check_cache_ttl: ttlInput !== '' ? Number(ttlInput) : 10
 		};
 		onchange(next);
-	}
-
-	function parseConfig(): Record<string, unknown> | null {
-		const t = configText.trim();
-		if (!t) return null;
-		try {
-			const v = JSON.parse(t);
-			if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error('config must be a JSON object');
-			parseError = null;
-			return v as Record<string, unknown>;
-		} catch (e) {
-			parseError = e instanceof Error ? e.message : String(e);
-			return null;
-		}
 	}
 
 	function onMode(e: Event): void {
 		modeSel = (e.currentTarget as HTMLSelectElement).value as EligibilityConfig['mode'];
 		emit();
 	}
-	function onChecker(e: Event): void {
-		checkerSel = (e.currentTarget as HTMLSelectElement).value;
+	function onChecker(v: { type: string; config?: unknown }): void {
+		checkerDef.type = v.type;
+		checkerDef.config = (v.config as Record<string, unknown> | undefined);
 		emit();
 	}
 	function onTtl(e: Event): void {
 		ttlInput = (e.currentTarget as HTMLInputElement).value;
 		emit();
 	}
+
+	const currentMode = $derived(MODES.find((m) => m.v === modeSel));
+	const showChecker = $derived(modeSel !== 'db_only');
 </script>
 
 <div class="wrap">
-	<div class="grid">
+	<label class="field">
+		Mode
+		<select class="select" value={modeSel} onchange={onMode}>
+			{#each MODES as m (m.v)}
+				<option value={m.v}>{m.label}</option>
+			{/each}
+		</select>
+		{#if currentMode}<span class="helper">{currentMode.help}</span>{/if}
+	</label>
+
+	{#if showChecker}
+		<div class="field">
+			<span class="lbl">Entity checker</span>
+			<EntityCheckerEditor value={checkerDef} onchange={onChecker} anchors={anchors} />
+		</div>
 		<label class="field">
-			Mode
-			<select class="select" value={modeSel} onchange={onMode}>
-				{#each MODES as m (m)}
-					<option value={m}>{m}</option>
-				{/each}
-			</select>
-			<span class="helper">How eligibility is determined (db_only / checker / combinations).</span>
-		</label>
-		<label class="field">
-			Checker type
-			<select class="select" value={checkerSel} onchange={onChecker}>
-				{#each CHECKER_TYPES as t (t)}
-					<option value={t}>{t}</option>
-				{/each}
-			</select>
-			<span class="helper">Built-in entity checker (trust_path, entity_id, http_list, …).</span>
-		</label>
-		<label class="field">
-			Cache TTL (s)
+			<span class="lbl" title="How long entity-checker results are cached (seconds); 0 disables caching of check results.">Check cache TTL (s) ⓘ</span>
 			<input class="input" type="number" min="0" value={ttlInput} onchange={onTtl} />
 			<span class="helper">0 disables caching of check results.</span>
 		</label>
-	</div>
-	<label class="field">
-		Checker config (JSON)
-		<textarea class="textarea" rows="5" bind:value={configText} onchange={emit} placeholder={CONFIG_PLACEHOLDER}></textarea>
-		{#if parseError}<span class="err">{parseError}</span>{/if}
-	</label>
+	{/if}
 </div>
 
 <style>
@@ -110,13 +90,14 @@
 		flex-direction: column;
 		gap: var(--sp-3);
 	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-		gap: var(--sp-3);
+	.lbl {
+		font-size: 12.5px;
+		font-weight: 600;
 	}
-	.err {
-		color: var(--error);
-		font-size: 12px;
+	.helper {
+		display: block;
+		font-size: 11.5px;
+		color: var(--muted);
+		margin-top: 4px;
 	}
 </style>

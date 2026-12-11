@@ -19,7 +19,8 @@
 		path = '',
 		keyHints,
 		defaultValueType,
-		arrayItemType
+		arrayItemType,
+		lockRootType = false
 	}: {
 		value: unknown;
 		onchange: (v: unknown) => void;
@@ -33,7 +34,11 @@
 		defaultValueType?: (path: string, key: string) => JsonType;
 		/** Element type to use when adding an item to an array at a path. */
 		arrayItemType?: (path: string) => JsonType;
+		/** Lock the top-level node to an object: hide its type selector and refuse
+		 *  non-object raw input, so the data type of the whole value cannot change. */
+		lockRootType?: boolean;
 	} = $props();
+	const rootLocked = $derived(lockRootType && depth === 0);
 
 	let raw = $state(false);
 	let rawText = $state('');
@@ -122,7 +127,12 @@
 			return;
 		}
 		try {
-			onchange(JSON.parse(t));
+			const parsed = JSON.parse(t);
+			if (rootLocked && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
+				rawErr = 'root must be a JSON object';
+				return;
+			}
+			onchange(parsed);
 			raw = false;
 			rawErr = null;
 		} catch (e) {
@@ -221,11 +231,13 @@
 	</select>
 {/snippet}
 
-{#if isObj(value) || ((value === null || value === undefined) && (closed || known))}
+{#if isObj(value) || ((value === null || value === undefined) && (closed || known || rootLocked))}
 	<div class="obj">
 		<div class="head">
 			<span class="kicker">object</span>
-			{@render typeSel(typeOf({}), (t) => onchange(blankOf(t)))}
+			{#if !rootLocked}
+				{@render typeSel(typeOf({}), (t) => onchange(blankOf(t)))}
+			{/if}
 			{#if raw}
 				<button type="button" class="link" onclick={applyRaw}>Apply JSON</button>
 			{:else}

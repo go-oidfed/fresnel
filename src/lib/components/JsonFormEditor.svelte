@@ -14,7 +14,8 @@
 		schema,
 		keyHints,
 		defaultValueType,
-		arrayItemType
+		arrayItemType,
+		lockRootType = false
 	}: {
 		value: unknown;
 		onchange: (v: unknown) => void;
@@ -27,6 +28,8 @@
 		defaultValueType?: (path: string, key: string) => import('../json-type').JsonType;
 		/** Element type to use when adding an item to an array at a path. */
 		arrayItemType?: (path: string) => import('../json-type').JsonType;
+		/** Lock the top-level node to an object (see JsonValueEditor). */
+		lockRootType?: boolean;
 	} = $props();
 </script>
 
@@ -37,7 +40,7 @@
 		</div>
 	{/if}
 	<div class="formwrap">
-		<JsonValueEditor {value} {onchange} known={schema?.fields} closed={schema?.closed} {keyHints} {defaultValueType} {arrayItemType} />
+		<JsonValueEditor {value} {onchange} known={schema?.fields} closed={schema?.closed} {keyHints} {defaultValueType} {arrayItemType} {lockRootType} />
 	</div>
 </div>
 

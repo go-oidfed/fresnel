@@ -46,6 +46,9 @@
 		return new Date(v * 1000).toISOString().slice(0, 19).replace('T', ' ');
 	}
 	const instances = $derived(page?.instances ?? []);
+	// Suggestion pools from the already-loaded data.
+	const typeSuggestions = $derived([...new Set(instances.map((i) => i.trust_mark_type).filter(Boolean))] as string[]);
+	const subSuggestions = $derived([...new Set(instances.map((i) => i.subject).filter(Boolean))] as string[]);
 
 	onMount(load);
 </script>
@@ -67,11 +70,17 @@
 	<div class="card-tight filters">
 		<label class="field">
 			Trust mark type
-			<input class="input mono" bind:value={typeFilter} onchange={load} />
+			<input class="input mono" list="inst-types" bind:value={typeFilter} onchange={load} />
+			<datalist id="inst-types">
+				{#each typeSuggestions as s (s)}<option value={s}></option>{/each}
+			</datalist>
 		</label>
 		<label class="field">
 			Subject (entity ID)
-			<input class="input mono" bind:value={subFilter} onchange={load} />
+			<input class="input mono" list="inst-subs" bind:value={subFilter} onchange={load} />
+			<datalist id="inst-subs">
+				{#each subSuggestions as s (s)}<option value={s}></option>{/each}
+			</datalist>
 		</label>
 		<label class="field">
 			State
@@ -84,11 +93,7 @@
 		</label>
 		<label class="field">
 			Limit
-			<select class="select" bind:value={limit} onchange={load}>
-				{#each [10, 25, 50, 100] as l (l)}
-					<option value={l}>{l}</option>
-				{/each}
-			</select>
+			<input class="input" type="number" min="1" bind:value={limit} onchange={load} />
 		</label>
 	</div>
 

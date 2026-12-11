@@ -492,6 +492,11 @@ pre.json {
 	padding: var(--sp-5);
 }
 
+/* Wider variant for dense editors (issuance spec with eligibility/checker). */
+.modal-wide {
+	width: min(1100px, 100%);
+}
+
 /* Destructive/danger confirmation modal (red accent). */
 .modal-danger {
 	border-color: color-mix(in srgb, var(--error) 55%, transparent);
