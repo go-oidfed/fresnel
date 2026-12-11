@@ -51,6 +51,8 @@ export interface NavEntry {
 	href?: string;
 	label: string;
 	feature: Feature | null; // null = always shown
+	/** Privilege route-group this entry requires read access to (null = ungated). */
+	group?: string | null;
 	/** Visually indent the entry as a sub-item under the preceding entry. */
 	indent?: boolean;
 	/** Render as a non-clickable sub-header (no href), e.g. "Trust Marks". */
@@ -68,57 +70,57 @@ export const NAV: NavGroup[] = [
 		items: [
 			{ href: '/', label: 'Dashboard', feature: null },
 			{ href: '/about', label: 'Instance', feature: null },
-			{ href: '/stats', label: 'Statistics', feature: 'stats' }
+			{ href: '/stats', label: 'Statistics', feature: 'stats', group: 'stats' }
 		]
 	},
 	{
 		title: 'Own Entity',
 		items: [
-			{ href: '/entity-config', label: 'Entity Config', feature: 'entity_configuration' },
-			{ href: '/entity-config/trust-marks', label: 'Trust Marks', feature: 'published_trust_marks', indent: true },
-			{ href: '/authorities', label: 'Authorities', feature: 'authority_hints' },
-			{ href: '/keys', label: 'Keys · KMS', feature: 'keys' },
-			{ href: '/federation-endpoints', label: 'Federation Endpoints', feature: 'federation_endpoints' },
-			{ href: '/trust-anchors', label: 'Trust Anchors', feature: 'trust_anchors' }
+			{ href: '/entity-config', label: 'Entity Config', feature: 'entity_configuration', group: 'entity_configuration' },
+			{ href: '/entity-config/trust-marks', label: 'Trust Marks', feature: 'published_trust_marks', group: 'entity_configuration', indent: true },
+			{ href: '/authorities', label: 'Authorities', feature: 'authority_hints', group: 'authority_hints' },
+			{ href: '/keys', label: 'Keys · KMS', feature: 'keys', group: 'keys' },
+			{ href: '/federation-endpoints', label: 'Federation Endpoints', feature: 'federation_endpoints', group: 'federation_endpoints' },
+			{ href: '/trust-anchors', label: 'Trust Anchors', feature: 'trust_anchors', group: 'trust_anchors' }
 		]
 	},
 	{
 		title: 'Subordinates',
 		items: [
-			{ href: '/subordinates', label: 'Subordinates', feature: 'subordinates' },
-			{ href: '/subordinates/config', label: 'Subordinate Config', feature: 'subordinate_config' }
+			{ href: '/subordinates', label: 'Subordinates', feature: 'subordinates', group: 'subordinates' },
+			{ href: '/subordinates/config', label: 'Subordinate Config', feature: 'subordinate_config', group: 'subordinates' }
 		]
 	},
 	{
 		title: 'Policies',
 		items: [
-			{ href: '/policies/general-metadata-policy', label: 'Metadata Policy', feature: 'general_metadata_policy' },
-			{ href: '/policies/general-constraints', label: 'Constraints', feature: 'general_constraints' },
-			{ href: '/policies/crit-operators', label: 'Critical Operators', feature: 'metadata_policy_crit' }
+			{ href: '/policies/general-metadata-policy', label: 'Metadata Policy', feature: 'general_metadata_policy', group: 'subordinates' },
+			{ href: '/policies/general-constraints', label: 'Constraints', feature: 'general_constraints', group: 'subordinates' },
+			{ href: '/policies/crit-operators', label: 'Critical Operators', feature: 'metadata_policy_crit', group: 'subordinates' }
 		]
 	},
 	{
 		title: 'Federation',
 		items: [
 			{ label: 'Trust Marks', feature: null, header: true },
-			{ href: '/trust-marks/types', label: 'Types', feature: 'trust_mark_types', indent: true },
-			{ href: '/trust-marks/issuers', label: 'Issuers', feature: 'trust_mark_issuers', indent: true },
-			{ href: '/trust-marks/owners', label: 'Owners', feature: 'trust_mark_owners', indent: true }
+			{ href: '/trust-marks/types', label: 'Types', feature: 'trust_mark_types', group: 'trust_marks', indent: true },
+			{ href: '/trust-marks/issuers', label: 'Issuers', feature: 'trust_mark_issuers', group: 'trust_marks', indent: true },
+			{ href: '/trust-marks/owners', label: 'Owners', feature: 'trust_mark_owners', group: 'trust_marks', indent: true }
 		]
 	},
 	{
 		title: 'Trust Mark Issuance',
 		items: [
-			{ href: '/trust-marks/issuance-spec', label: 'Trust Marks · Issuance', feature: 'trust_mark_issuance' },
-			{ href: '/trust-marks/instances', label: 'Trust Marks · Instances', feature: 'trust_mark_instances' }
+			{ href: '/trust-marks/issuance-spec', label: 'Trust Marks · Issuance', feature: 'trust_mark_issuance', group: 'trust_marks' },
+			{ href: '/trust-marks/instances', label: 'Trust Marks · Instances', feature: 'trust_mark_instances', group: 'trust_marks' }
 		]
 	},
 	{
 		title: 'Admin',
 		items: [
-			{ href: '/users', label: 'Users', feature: 'users' },
-			{ href: '/tokens', label: 'Tokens', feature: 'auth:service_tokens' },
-			{ href: '/auditlog', label: 'Audit Log', feature: 'audit_log' }
+			{ href: '/users', label: 'Users', feature: 'users', group: 'users' },
+			{ href: '/tokens', label: 'Tokens', feature: 'auth:service_tokens', group: 'tokens' },
+			{ href: '/auditlog', label: 'Audit Log', feature: 'audit_log', group: 'auditlog' }
 		]
 	}
 ];

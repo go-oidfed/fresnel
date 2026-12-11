@@ -9,6 +9,7 @@
 	import EligibilityEditor from './EligibilityEditor.svelte';
 	import JsonFormEditor from './JsonFormEditor.svelte';
 	import { ApiError } from '$lib/api/errors';
+	import { privilegeReadOnly, privilegeLabel } from '$lib/privileges';
 	import type { EligibilityConfig } from '$lib/api/types';
 
 	export type FieldType = 'text' | 'number' | 'duration' | 'boolean' | 'select' | 'textarea' | 'array' | 'json' | 'eligibility' | 'datetime' | 'privileges';
@@ -322,7 +323,9 @@
 				{:else if f.type === 'privileges'}
 					<div class="privgrid">
 						{#each f.options ?? [] as p (p)}
+							{@const readonly = privilegeReadOnly(p)}
 							{@const privMap = draft[f.name + '__priv'] as Record<string, 'ro' | 'rw'>}
+							{@const mode = readonly ? 'ro' : (privMap[p] ?? 'rw')}
 							<label class="privrow">
 								<input
 									class="checkbox"
@@ -330,26 +333,27 @@
 									checked={privMap[p] !== undefined}
 									onchange={(e) => {
 										if (e.currentTarget.checked) {
-											if (privMap[p] === undefined) privMap[p] = 'rw';
+											if (privMap[p] === undefined) privMap[p] = readonly ? 'ro' : 'rw';
 										} else {
 											delete privMap[p];
 										}
 										draft[f.name + '__priv'] = privMap;
 									}}
 								/>
-								<span class="mono">{p}</span>
-								<select
-									class="select privmode"
-									value={privMap[p] ?? 'rw'}
-									disabled={privMap[p] === undefined}
-									onchange={(e) => {
-										privMap[p] = e.currentTarget.value as 'ro' | 'rw';
+								<span class="mono" title={p}>{privilegeLabel(p)}</span>
+								<button
+									type="button"
+									class="privmode"
+									class:on={!readonly && privMap[p] !== undefined && mode === 'rw'}
+									disabled={privMap[p] === undefined || readonly}
+									title={readonly ? 'Read-only group' : mode === 'rw' ? 'Full access (read + write)' : 'Read-only access'}
+									onclick={() => {
+										privMap[p] = mode === 'rw' ? 'ro' : 'rw';
 										draft[f.name + '__priv'] = privMap;
 									}}
 								>
-									<option value="ro">ro</option>
-									<option value="rw">rw</option>
-								</select>
+									{mode}
+								</button>
 							</label>
 						{/each}
 					</div>
@@ -461,9 +465,27 @@
 		font-size: 12.5px;
 	}
 	.privmode {
-		width: auto;
-		padding: 2px 6px;
+		margin-left: auto;
+		min-width: 30px;
+		padding: 2px 7px;
 		font-family: var(--mono);
+		font-size: 11px;
+		font-weight: 600;
+		text-align: center;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.privmode.on {
+		background: color-mix(in srgb, var(--accent) 18%, transparent);
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.privmode:disabled {
+		opacity: 0.45;
+		cursor: default;
 	}
 	.err,
 	.ferr {

@@ -5,14 +5,18 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { useAuth, isAuthenticated, logout } from '$lib/api/auth.svelte';
-	import { useInfo, loadInfo, resetInfo, featureState } from '$lib/api/info.svelte';
+	import { useInfo, loadInfo, resetInfo, featureState, canRead } from '$lib/api/info.svelte';
 	import { config, loadConfig } from '$lib/config.svelte';
 	import { NAV } from '$lib/features';
+	import { pathPrivilegeGroup } from '$lib/privileges';
 	import { setUnauthorizedHandler } from '$lib/api/errors';
 
 	const auth = useAuth();
 	const infoState = useInfo();
 	let showSidebar = $derived(isAuthenticated() && page.url.pathname !== '/login');
+
+	const currentGroup = $derived(pathPrivilegeGroup(page.url.pathname) ?? '');
+	const pageDenied = $derived(currentGroup !== '' && !canRead(currentGroup));
 
 	$effect(() => {
 		loadConfig();
@@ -80,12 +84,12 @@
 			</div>
 			<nav>
 				{#each NAV as group (group.title)}
-					{#if group.items.some((i) => !i.header && featureState(i.feature) === 'supported')}
+					{#if group.items.some((i) => !i.header && featureState(i.feature) === 'supported' && (!i.group || canRead(i.group)))}
 						<div class="group">{group.title}</div>
 						{#each group.items as item (item.label)}
 							{#if item.header}
 								<span class="nav-head">{item.label}</span>
-							{:else if featureState(item.feature) === 'supported'}
+							{:else if featureState(item.feature) === 'supported' && (!item.group || canRead(item.group))}
 								<a
 									href={item.href}
 									class:active={!!item.href &&
@@ -121,8 +125,14 @@
 		<main class="content">
 			{#if infoState.error && !infoState.loading}
 				<div class="notice">Could not load /info: {infoState.error}</div>
+			{:else if pageDenied}
+				<div class="denied">
+					<h1>No access</h1>
+					<p class="muted">This principal lacks the <code>{currentGroup}:ro</code> privilege for this section.</p>
+				</div>
+			{:else}
+				{@render children()}
 			{/if}
-			{@render children()}
 		</main>
 	</div>
 {/if}
@@ -142,6 +152,15 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--sp-2);
+	}
+	.denied {
+		padding: var(--sp-6);
+	}
+	.denied code {
+		font-family: var(--mono);
+		background: var(--surface-2);
+		padding: 1px 5px;
+		border-radius: var(--r-sm);
 	}
 
 	.shell {

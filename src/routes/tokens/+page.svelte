@@ -8,15 +8,23 @@
 	import RecordForm from '$lib/components/RecordForm.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import CopyButton from '$lib/components/CopyButton.svelte';
+	import Pagination from '$lib/components/Pagination.svelte';
 	import { fmtDateTime } from '$lib/format';
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import { FEATURE_LABELS } from '$lib/features';
-	import type { AdminToken, CreateTokenResult } from '$lib/api/types';
+	import { PRIVILEGE_OPTIONS } from '$lib/privileges';
+	import type { AdminToken, CreateTokenResult, TokenListPage } from '$lib/api/types';
 
 	let rows = $state<AdminToken[]>([]);
+	let total = $state(0);
 	let loading = $state(false);
 	let error = $state<ApiError | null>(null);
 	let kind = $state<'service' | 'session'>('service');
+	let nameFilter = $state('');
+	let actorFilter = $state('');
+	let statusFilter = $state('');
+	let privilegeFilter = $state('');
+	let limit = $state(25);
+	let offset = $state(0);
 	let creating = $state(false);
 	let viewing = $state<AdminToken | null>(null);
 	let result = $state<CreateTokenResult | null>(null);
@@ -26,13 +34,30 @@
 		loading = true;
 		error = null;
 		try {
-			const q = kind === 'session' ? { kind: 'session' } : undefined;
-			rows = await apiFetch<AdminToken[]>('GET', '/tokens', { query: q });
+			const q: Record<string, string> = {};
+			if (kind === 'session') q.kind = 'session';
+			if (nameFilter.trim()) q.name = nameFilter.trim();
+			if (actorFilter.trim()) q.actor = actorFilter.trim();
+			if (statusFilter) q.status = statusFilter;
+			if (privilegeFilter) q.privilege = privilegeFilter;
+			q.limit = String(limit);
+			q.offset = String(offset);
+			const page = await apiFetch<TokenListPage>('GET', '/tokens', { query: q });
+			rows = page.items;
+			total = page.pagination.total;
 		} catch (e) {
 			error = e instanceof ApiError ? e : new ApiError(0, { error: 'error', error_description: String(e) });
 		} finally {
 			loading = false;
 		}
+	}
+	function apply(): void {
+		offset = 0;
+		load();
+	}
+	function goPage(o: number): void {
+		offset = o;
+		load();
 	}
 
 	async function create(payload: Record<string, unknown>): Promise<void> {
@@ -67,7 +92,7 @@
 			name: 'privileges',
 			label: 'Privileges',
 			type: 'privileges',
-			options: Object.keys(FEATURE_LABELS),
+			options: PRIVILEGE_OPTIONS,
 			helper: 'Select the features this token may access and their mode. Empty = full admin (legacy).'
 		},
 		{ name: 'expires_at', label: 'Expires at (local time)', type: 'datetime', helper: 'Leave empty for an unlimited token.' }
@@ -99,6 +124,43 @@
 		<button class="seg-btn" class:active={kind === 'service'} onclick={() => ((kind = 'service'), load())}>Service</button>
 		<button class="seg-btn" class:active={kind === 'session'} onclick={() => ((kind = 'session'), load())}>Session</button>
 	</div>
+
+	<div class="card-tight filters">
+		<label class="field">
+			Name
+			<input class="input mono" bind:value={nameFilter} onchange={apply} />
+		</label>
+		<label class="field">
+			Actor
+			<input class="input mono" bind:value={actorFilter} onchange={apply} />
+		</label>
+		<label class="field">
+			Status
+			<select class="select" bind:value={statusFilter} onchange={apply}>
+				<option value="">all</option>
+				<option value="active">active</option>
+				<option value="expired">expired</option>
+				<option value="revoked">revoked</option>
+			</select>
+		</label>
+		<label class="field">
+			Privilege
+			<select class="select" bind:value={privilegeFilter} onchange={apply}>
+				<option value="">all</option>
+				{#each PRIVILEGE_OPTIONS as g (g)}
+					<option value={g}>{g}</option>
+				{/each}
+			</select>
+		</label>
+		<label class="field">
+			Rows
+			<input class="input" type="number" min="1" bind:value={limit} onchange={apply} />
+		</label>
+	</div>
+
+	{#if total > limit || offset > 0}
+		<Pagination total={total} {limit} {offset} onPage={goPage} />
+	{/if}
 
 	<DataTable
 		{rows}
@@ -219,6 +281,13 @@
 </div>
 
 <style>
+	.filters {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: var(--sp-3);
+		align-items: end;
+		margin-bottom: var(--sp-3);
+	}
 	.seg {
 		display: inline-flex;
 		border: 1px solid var(--border);

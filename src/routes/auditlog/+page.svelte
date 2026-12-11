@@ -107,7 +107,7 @@
 			<input class="input" type="datetime-local" bind:value={until} onchange={apply} />
 		</label>
 		<label class="field">
-			Type
+			Event Type
 			<input class="input mono" placeholder="e.g. created, subordinate_status_replaced" bind:value={type} onchange={apply} />
 		</label>
 		<label class="field">
@@ -142,11 +142,7 @@
 		</label>
 		<label class="field">
 			Limit
-			<select class="select" bind:value={limit} onchange={apply}>
-				{#each [10, 25, 50, 100] as l (l)}
-					<option value={l}>{l}</option>
-				{/each}
-			</select>
+			<input class="input" type="number" min="1" bind:value={limit} onchange={apply} />
 		</label>
 	</div>
 
@@ -160,7 +156,7 @@
 		empty="No log entries match the filters."
 		columns={[
 			{ key: 'timestamp', label: 'Timestamp' },
-			{ key: 'type', label: 'Event' },
+			{ key: 'type', label: 'Event Type' },
 			{ key: 'resource_type', label: 'Resource' },
 			{ key: 'resource_id', label: 'Resource id' },
 			{ key: 'actor', label: 'Actor' },

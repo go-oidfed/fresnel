@@ -51,6 +51,18 @@ export function canWrite(group: string): boolean {
 	return (p[group] ?? 'rw') === 'rw';
 }
 
+/**
+ * Whether the caller may read a privilege route-group (ro or rw). Absent /
+ * unreported privileges (legacy full admin, or open bootstrap) allow every
+ * group; a reported group the caller holds neither ro nor rw for is denied.
+ */
+export function canRead(group: string): boolean {
+	const p = _info.info?.privileges;
+	if (!p) return true;
+	const mode = p[group];
+	return mode === 'ro' || mode === 'rw';
+}
+
 /** Loads /info once per session; concurrent callers share one request. */
 let inflight: Promise<Info> | null = null;
 export async function loadInfo(force = false): Promise<Info> {

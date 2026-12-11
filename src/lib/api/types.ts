@@ -145,6 +145,12 @@ export interface AdminToken {
 	revoked_at: string | null;
 }
 
+/** Envelope of GET /tokens (paginated list). */
+export interface TokenListPage {
+	items: AdminToken[];
+	pagination: Pagination;
+}
+
 /** Body of POST /tokens (create a service token). */
 export interface CreateTokenRequest {
 	name: string;

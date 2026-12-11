@@ -8,7 +8,7 @@
 	import RecordForm from '$lib/components/RecordForm.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import { FEATURE_LABELS } from '$lib/features';
+	import { PRIVILEGE_OPTIONS } from '$lib/privileges';
 	import type { User } from '$lib/api/types';
 
 	let rows = $state<User[]>([]);
@@ -62,9 +62,7 @@
 		load();
 	}
 
-	// Privilege groups the API gates, selectable per user. Empty selection = full admin (legacy).
-	const PRIVILEGE_OPTIONS = Object.keys(FEATURE_LABELS);
-
+	// Privilege route-groups the API gates, selectable per user. Empty selection = full admin (legacy).
 	const CREATE_FIELDS: FieldConfig[] = [
 		{ name: 'username', label: 'Username', required: true, placeholder: 'alice' },
 		{ name: 'password', label: 'Password', required: true, secret: true },
