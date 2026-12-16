@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import type { AuthorityHint } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import ConfirmAction from '#lib/components/ConfirmAction.svelte';
+	import type { AuthorityHint } from '#lib/api/types.ts';
 	import { onMount } from 'svelte';
 
 	type JwksSyncMode = 'none' | 'push' | 'trigger';

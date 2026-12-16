@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Validity badge for a key, derived from its exp/nbf JWK claims.
-	import { keyStatus } from '$lib/keyTimes';
+	import { keyStatus } from '#lib/keyTimes.ts';
 
 	let { exp, nbf }: { exp?: number | null; nbf?: number | null } = $props();
 	const status = $derived(keyStatus(exp, nbf));

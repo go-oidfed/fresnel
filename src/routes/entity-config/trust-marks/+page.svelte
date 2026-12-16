@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import type { TrustMark } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import RecordForm from '#lib/components/RecordForm.svelte';
+	import ConfirmAction from '#lib/components/ConfirmAction.svelte';
+	import type { FieldConfig } from '#lib/components/RecordForm.svelte';
+	import type { TrustMark } from '#lib/api/types.ts';
 
 	const PATH = '/entity-configuration/config/trust-marks';
 

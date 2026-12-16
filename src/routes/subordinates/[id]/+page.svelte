@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import { hasFeature } from '$lib/api/info.svelte';
-	import { SUBORDINATE_TABS } from '$lib/features';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import EntityTypeBadges from '$lib/components/EntityTypeBadges.svelte';
-	import KeyValidityBadge from '$lib/components/KeyValidityBadge.svelte';
-	import { fmtTs } from '$lib/keyTimes';
-	import { METADATA_TYPES } from '$lib/metadata-schema';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import { hasFeature } from '#lib/api/info.svelte.ts';
+	import { SUBORDINATE_TABS } from '#lib/features.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import RecordForm from '#lib/components/RecordForm.svelte';
+	import ConfirmAction from '#lib/components/ConfirmAction.svelte';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import EntityTypeBadges from '#lib/components/EntityTypeBadges.svelte';
+	import KeyValidityBadge from '#lib/components/KeyValidityBadge.svelte';
+	import { fmtTs } from '#lib/keyTimes.ts';
+	import { METADATA_TYPES } from '#lib/metadata-schema.ts';
 	import {
 		metadataKeyHints,
 		metadataDefaultValueType,
@@ -22,14 +22,14 @@
 		entityTypedPolicyKeyHints,
 		entityTypedPolicyDefaultValueType,
 		entityTypedPolicyArrayItemType
-	} from '$lib/editHints';
-	import JsonBlock from '$lib/components/JsonBlock.svelte';
-	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
-	import ConstraintsEditor from '$lib/components/ConstraintsEditor.svelte';
-	import KvTable from '$lib/components/KvTable.svelte';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import type { EnrollCheckResult, Jwk, Jwks, SubordinateDetails } from '$lib/api/types';
-	import { ENTITY_STATUSES } from '$lib/api/types';
+	} from '#lib/editHints.ts';
+	import JsonBlock from '#lib/components/JsonBlock.svelte';
+	import JsonDocEditor from '#lib/components/JsonDocEditor.svelte';
+	import ConstraintsEditor from '#lib/components/ConstraintsEditor.svelte';
+	import KvTable from '#lib/components/KvTable.svelte';
+	import type { FieldConfig } from '#lib/components/RecordForm.svelte';
+	import type { EnrollCheckResult, Jwk, Jwks, SubordinateDetails } from '#lib/api/types.ts';
+	import { ENTITY_STATUSES } from '#lib/api/types.ts';
 
 	const id = $derived(String(page.params.id));
 

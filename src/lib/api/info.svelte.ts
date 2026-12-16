@@ -4,7 +4,7 @@
 // State lives in a non-exported $state object; components read it through
 // useInfo() (returning the reactive object) and use hasFeature().
 import { apiFetch } from './client';
-import { onEndpointChange } from '$lib/config.svelte';
+import { onEndpointChange } from '#lib/config.svelte.ts';
 import type { Feature, FeatureState, Info, Privileges } from './types';
 
 export interface InfoState {

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { StatsTimeSeriesPoint } from '$lib/api/types';
-	import { fmtDateTime } from '$lib/format';
+	import type { StatsTimeSeriesPoint } from '#lib/api/types.ts';
+	import { fmtDateTime } from '#lib/format.ts';
 
 	interface Props {
 		points: StatsTimeSeriesPoint[];

@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import { canWrite } from '$lib/api/info.svelte';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import CopyButton from '$lib/components/CopyButton.svelte';
-	import Pagination from '$lib/components/Pagination.svelte';
-	import { fmtDateTime } from '$lib/format';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import { PRIVILEGE_OPTIONS } from '$lib/privileges';
-	import type { AdminToken, CreateTokenResult, TokenListPage } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import { canWrite } from '#lib/api/info.svelte.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import RecordForm from '#lib/components/RecordForm.svelte';
+	import ConfirmAction from '#lib/components/ConfirmAction.svelte';
+	import CopyButton from '#lib/components/CopyButton.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import { fmtDateTime } from '#lib/format.ts';
+	import type { FieldConfig } from '#lib/components/RecordForm.svelte';
+	import { PRIVILEGE_OPTIONS } from '#lib/privileges.ts';
+	import type { AdminToken, CreateTokenResult, TokenListPage } from '#lib/api/types.ts';
 
 	let rows = $state<AdminToken[]>([]);
 	let total = $state(0);

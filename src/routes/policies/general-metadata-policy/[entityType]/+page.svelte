@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { apiFetch } from '$lib/api/client';
-	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
-	import { policySuggestions, policyKeyHints, policyDefaultValueType, policyArrayItemType } from '$lib/editHints';
-	import type { MetadataPolicy } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import JsonDocEditor from '#lib/components/JsonDocEditor.svelte';
+	import { policySuggestions, policyKeyHints, policyDefaultValueType, policyArrayItemType } from '#lib/editHints.ts';
+	import type { MetadataPolicy } from '#lib/api/types.ts';
 
 	const entityType = $derived(String(page.params.entityType));
 	const path = $derived(`/subordinates/metadata-policy/${encodeURIComponent(entityType)}`);

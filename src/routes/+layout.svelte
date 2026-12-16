@@ -4,12 +4,12 @@
 	let { children }: { children: Snippet } = $props();
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { useAuth, isAuthenticated, logout } from '$lib/api/auth.svelte';
-	import { useInfo, loadInfo, resetInfo, featureState, canRead } from '$lib/api/info.svelte';
-	import { config, loadConfig } from '$lib/config.svelte';
-	import { NAV } from '$lib/features';
-	import { pathPrivilegeGroup } from '$lib/privileges';
-	import { setUnauthorizedHandler } from '$lib/api/errors';
+	import { useAuth, isAuthenticated, logout } from '#lib/api/auth.svelte.ts';
+	import { useInfo, loadInfo, resetInfo, featureState, canRead } from '#lib/api/info.svelte.ts';
+	import { config, loadConfig } from '#lib/config.svelte.ts';
+	import { NAV } from '#lib/features.ts';
+	import { pathPrivilegeGroup } from '#lib/privileges.ts';
+	import { setUnauthorizedHandler } from '#lib/api/errors.ts';
 
 	const auth = useAuth();
 	const infoState = useInfo();

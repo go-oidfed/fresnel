@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ApiError } from '$lib/api/errors';
+	import type { ApiError } from '#lib/api/errors.ts';
 
 	let { error, onDismiss }: { error: ApiError | string | null; onDismiss?: () => void } = $props();
 

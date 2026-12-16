@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { StatsTopEntry } from '$lib/api/types';
+	import type { StatsTopEntry } from '#lib/api/types.ts';
 	import { donutColor } from './donut-colors';
 
 	interface Props {

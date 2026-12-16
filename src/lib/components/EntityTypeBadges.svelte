@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Renders entity types as human-readable badges (see lib/entityTypes.ts).
-	import { entityTypeLabel } from '$lib/entityTypes';
+	import { entityTypeLabel } from '#lib/entityTypes.ts';
 
 	let { types }: { types?: string[] | null } = $props();
 </script>

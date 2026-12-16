@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import { authHeaders } from '$lib/api/auth.svelte';
-	import { config } from '$lib/config.svelte';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import { fmtDateTime } from '$lib/format';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import { authHeaders } from '#lib/api/auth.svelte.ts';
+	import { config } from '#lib/config.svelte.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import { fmtDateTime } from '#lib/format.ts';
 	import TimeSeriesChart from './TimeSeriesChart.svelte';
 	import Donut from './Donut.svelte';
 	import { donutColor } from './donut-colors';
-	import type { StatsSummary, StatsTopEntry, StatsTimeSeriesPoint, StatsLatency, StatsDaily, StatsRetention } from '$lib/api/types';
+	import type { StatsSummary, StatsTopEntry, StatsTimeSeriesPoint, StatsLatency, StatsDaily, StatsRetention } from '#lib/api/types.ts';
 
 	const HOUR = 3_600_000;
 

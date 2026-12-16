@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { prefs, setEditorMode, type EditorMode } from '$lib/preferences.svelte';
+	import { prefs, setEditorMode, type EditorMode } from '#lib/preferences.svelte.ts';
 
 	let mode = $state<EditorMode>(prefs().editorMode);
 	function choose(m: EditorMode): void {

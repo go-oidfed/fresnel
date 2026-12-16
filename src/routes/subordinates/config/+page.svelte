@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
+	import { apiFetch } from '#lib/api/client.ts';
+	import JsonDocEditor from '#lib/components/JsonDocEditor.svelte';
 	import {
 		subordinateConfigSuggestions,
 		subordinateConfigKeyHints,
 		subordinateConfigDefaultValueType,
 		subordinateConfigArrayItemType
-	} from '$lib/editHints';
-	import type { SubordinateConfig } from '$lib/api/types';
+	} from '#lib/editHints.ts';
+	import type { SubordinateConfig } from '#lib/api/types.ts';
 
 	async function load(): Promise<SubordinateConfig> {
 		return apiFetch<SubordinateConfig>('GET', '/subordinates/config');

@@ -1,8 +1,8 @@
 <script lang="ts">
 	const info = useInfo();
-	import { useInfo, featureState } from '$lib/api/info.svelte';
-	import { FEATURE_LABELS, NAV } from '$lib/features';
-	import type { Feature } from '$lib/api/types';
+	import { useInfo, featureState } from '#lib/api/info.svelte.ts';
+	import { FEATURE_LABELS, NAV } from '#lib/features.ts';
+	import type { Feature } from '#lib/api/types.ts';
 	import { page } from '$app/state';
 
 	// Count within the UI's known feature set (FEATURE_LABELS), the same set the

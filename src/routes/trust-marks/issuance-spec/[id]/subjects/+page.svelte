@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
-	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import AdditionalClaimsEditor from '$lib/components/AdditionalClaimsEditor.svelte';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import type { TrustMarkSubject } from '$lib/api/types';
-	import { ENTITY_STATUSES } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import RecordForm from '#lib/components/RecordForm.svelte';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import AdditionalClaimsEditor from '#lib/components/AdditionalClaimsEditor.svelte';
+	import type { FieldConfig } from '#lib/components/RecordForm.svelte';
+	import type { TrustMarkSubject } from '#lib/api/types.ts';
+	import { ENTITY_STATUSES } from '#lib/api/types.ts';
 	import { onMount } from 'svelte';
 
 	const specId = $derived(String(page.params.id));

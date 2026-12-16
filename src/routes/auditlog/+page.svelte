@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import type { AuditLog, AuditLogEntry } from '$lib/api/types';
-	import { ApiError } from '$lib/api/errors';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import Pagination from '$lib/components/Pagination.svelte';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import JsonDiff from '$lib/components/JsonDiff.svelte';
-	import { AUTH_METHODS, OUTCOMES } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import type { AuditLog, AuditLogEntry } from '#lib/api/types.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import JsonDiff from '#lib/components/JsonDiff.svelte';
+	import { AUTH_METHODS, OUTCOMES } from '#lib/api/types.ts';
 	import { onMount } from 'svelte';
 
 	let since = $state('');

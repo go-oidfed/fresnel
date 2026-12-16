@@ -1,5 +1,5 @@
 // Transport layer: apiFetch builds URLs, attaches auth, parses errors.
-import { config } from '$lib/config.svelte';
+import { config } from '#lib/config.svelte.ts';
 import { ApiError, fireUnauthorized, toApiError } from './errors';
 import type { ErrorResponse } from './types';
 import { authHeaders } from './auth.svelte';

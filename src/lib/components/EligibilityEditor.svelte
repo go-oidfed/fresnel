@@ -4,7 +4,7 @@
 	// `db_only` is chosen the checker fields are hidden (the DB is the only
 	// source) and the entity checker reuses the enroll endpoint's editor.
 	import EntityCheckerEditor from './EntityCheckerEditor.svelte';
-	import type { EligibilityConfig } from '$lib/api/types';
+	import type { EligibilityConfig } from '#lib/api/types.ts';
 
 	let {
 		value,

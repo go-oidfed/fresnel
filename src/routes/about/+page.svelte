@@ -1,10 +1,10 @@
 <script lang="ts">
 	const info = useInfo();
 	const auth = useAuth();
-	import { useInfo, loadInfo, featureState } from '$lib/api/info.svelte';
-	import { FEATURE_LABELS } from '$lib/features';
-	import { useAuth } from '$lib/api/auth.svelte';
-	import { config } from '$lib/config.svelte';
+	import { useInfo, loadInfo, featureState } from '#lib/api/info.svelte.ts';
+	import { FEATURE_LABELS } from '#lib/features.ts';
+	import { useAuth } from '#lib/api/auth.svelte.ts';
+	import { config } from '#lib/config.svelte.ts';
 </script>
 
 <div class="page">

@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
-	import EntityCheckerEditor from '$lib/components/EntityCheckerEditor.svelte';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import type { FederationEndpoint, TrustAnchor, EndpointType } from '$lib/api/types';
-	import { ENDPOINT_TYPES } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import ConfirmAction from '#lib/components/ConfirmAction.svelte';
+	import RecordForm from '#lib/components/RecordForm.svelte';
+	import EntityCheckerEditor from '#lib/components/EntityCheckerEditor.svelte';
+	import type { FieldConfig } from '#lib/components/RecordForm.svelte';
+	import type { FederationEndpoint, TrustAnchor, EndpointType } from '#lib/api/types.ts';
+	import { ENDPOINT_TYPES } from '#lib/api/types.ts';
 
 	let rows = $state<FederationEndpoint[]>([]);
 	let tas = $state<TrustAnchor[]>([]);
