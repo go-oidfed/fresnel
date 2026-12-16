@@ -12,7 +12,7 @@
 // State lives in a non-exported $state object (exported state may not be
 // reassigned); components read it through useAuth(), which returns the
 // reactive object.
-import { config, onEndpointChange } from '$lib/config.svelte';
+import { config, onEndpointChange } from '#lib/config.svelte.ts';
 import { ApiError, toApiError } from './errors';
 import type { Info } from './types';
 

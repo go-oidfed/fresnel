@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { login } from '$lib/api/auth.svelte';
-	import { loadInfo } from '$lib/api/info.svelte';
-	import { config, selectEndpoint } from '$lib/config.svelte';
-	import type { LoginResult } from '$lib/api/auth.svelte';
+	import { login } from '#lib/api/auth.svelte.ts';
+	import { loadInfo } from '#lib/api/info.svelte.ts';
+	import { config, selectEndpoint } from '#lib/config.svelte.ts';
+	import type { LoginResult } from '#lib/api/auth.svelte.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 

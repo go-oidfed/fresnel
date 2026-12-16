@@ -2,13 +2,13 @@
 	// KMS rotation options editor + rotate-now action. Rendered inline on /keys
 	// and standalone on /keys/rotation; parent gates it on `kms_rotation`.
 	import { onMount } from 'svelte';
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
 	import ApiErrorBanner from './ApiErrorBanner.svelte';
 	import ConfirmAction from './ConfirmAction.svelte';
 	import RecordForm from './RecordForm.svelte';
 	import type { FieldConfig } from './RecordForm.svelte';
-	import type { KMSRotationOptions } from '$lib/api/types';
+	import type { KMSRotationOptions } from '#lib/api/types.ts';
 
 	let busy = $state(false);
 	let msg = $state<string | null>(null);

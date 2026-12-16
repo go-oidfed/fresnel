@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import Pagination from '$lib/components/Pagination.svelte';
-	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import type { TrustMarkInstance, TrustMarkInstancesPage } from '$lib/api/types';
-	import { INSTANCE_STATES } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import type { TrustMarkInstance, TrustMarkInstancesPage } from '#lib/api/types.ts';
+	import { INSTANCE_STATES } from '#lib/api/types.ts';
 	import { onMount } from 'svelte';
 
 	let page = $state<TrustMarkInstancesPage | null>(null);

@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import { hasFeature } from '$lib/api/info.svelte';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import AdditionalClaimsEditor from '$lib/components/AdditionalClaimsEditor.svelte';
-	import EligibilityEditor from '$lib/components/EligibilityEditor.svelte';
-	import type { TrustMarkSpec, TrustAnchor, TrustMarkSubject, EligibilityConfig } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import { hasFeature } from '#lib/api/info.svelte.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import ConfirmAction from '#lib/components/ConfirmAction.svelte';
+	import AdditionalClaimsEditor from '#lib/components/AdditionalClaimsEditor.svelte';
+	import EligibilityEditor from '#lib/components/EligibilityEditor.svelte';
+	import type { TrustMarkSpec, TrustAnchor, TrustMarkSubject, EligibilityConfig } from '#lib/api/types.ts';
 	import { onMount } from 'svelte';
 
 	let rows = $state<TrustMarkSpec[]>([]);

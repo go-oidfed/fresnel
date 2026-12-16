@@ -8,7 +8,7 @@
 	// element's value when it differs from `value`, so normal typing preserves
 	// the caret (no jump-to-end) while external changes (reload, revert,
 	// autocomplete) still land. `value` in, `oninput(value)` out.
-	import { highlightJson } from '$lib/highlight-json';
+	import { highlightJson } from '#lib/highlight-json.ts';
 
 	let {
 		value = '',

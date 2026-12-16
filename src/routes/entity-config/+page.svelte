@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
-	import JsonBlock from '$lib/components/JsonBlock.svelte';
-	import { METADATA_SCHEMA, METADATA_TYPES } from '$lib/metadata-schema';
-	import type { FieldSchema } from '$lib/metadata-schema';
-	import type { EntityConfigurationConfig } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import JsonDocEditor from '#lib/components/JsonDocEditor.svelte';
+	import JsonBlock from '#lib/components/JsonBlock.svelte';
+	import { METADATA_SCHEMA, METADATA_TYPES } from '#lib/metadata-schema.ts';
+	import type { FieldSchema } from '#lib/metadata-schema.ts';
+	import type { EntityConfigurationConfig } from '#lib/api/types.ts';
 
 	// Root entity configuration fields (mirrors lighthouse EntityConfigurationConfig).
 	const EC_FIELDS: Record<string, FieldSchema> = {

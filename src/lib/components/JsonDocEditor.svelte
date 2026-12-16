@@ -2,8 +2,8 @@
 	// Editor for whole-document resources (metadata, metadata policies,
 	// constraints, subordinate config, entity config settings): a JSON
 	// textarea plus full-replace PUT / merge PATCH / delete-reset actions.
-	import { ApiError } from '$lib/api/errors';
-	import { prefs } from '$lib/preferences.svelte';
+	import { ApiError } from '#lib/api/errors.ts';
+	import { prefs } from '#lib/preferences.svelte.ts';
 	import ApiErrorBanner from './ApiErrorBanner.svelte';
 	import ConfirmAction from './ConfirmAction.svelte';
 	import JsonFormEditor from './JsonFormEditor.svelte';

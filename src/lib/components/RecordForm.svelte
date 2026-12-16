@@ -8,9 +8,9 @@
 	//  - `nullable` fields gain a "clear" checkbox that sends null
 	import EligibilityEditor from './EligibilityEditor.svelte';
 	import JsonFormEditor from './JsonFormEditor.svelte';
-	import { ApiError } from '$lib/api/errors';
-	import { privilegeReadOnly, privilegeLabel } from '$lib/privileges';
-	import type { EligibilityConfig } from '$lib/api/types';
+	import { ApiError } from '#lib/api/errors.ts';
+	import { privilegeReadOnly, privilegeLabel } from '#lib/privileges.ts';
+	import type { EligibilityConfig } from '#lib/api/types.ts';
 
 	export type FieldType = 'text' | 'number' | 'duration' | 'boolean' | 'select' | 'textarea' | 'array' | 'json' | 'eligibility' | 'datetime' | 'privileges';
 

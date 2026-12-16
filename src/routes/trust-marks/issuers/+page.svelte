@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import IdChecklist from '$lib/components/IdChecklist.svelte';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import type { TrustMarkIssuer, TrustMarkType } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import RecordForm from '#lib/components/RecordForm.svelte';
+	import ConfirmAction from '#lib/components/ConfirmAction.svelte';
+	import IdChecklist from '#lib/components/IdChecklist.svelte';
+	import type { FieldConfig } from '#lib/components/RecordForm.svelte';
+	import type { TrustMarkIssuer, TrustMarkType } from '#lib/api/types.ts';
 	import { onMount } from 'svelte';
 
 	let rows = $state<TrustMarkIssuer[]>([]);

@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
-	import StatusBadge from '$lib/components/StatusBadge.svelte';
-	import EntityTypeBadges from '$lib/components/EntityTypeBadges.svelte';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import type { Subordinate } from '$lib/api/types';
-	import { ENTITY_STATUSES } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import RecordForm from '#lib/components/RecordForm.svelte';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import EntityTypeBadges from '#lib/components/EntityTypeBadges.svelte';
+	import type { FieldConfig } from '#lib/components/RecordForm.svelte';
+	import type { Subordinate } from '#lib/api/types.ts';
+	import { ENTITY_STATUSES } from '#lib/api/types.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 

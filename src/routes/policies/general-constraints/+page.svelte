@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import ConstraintsEditor, { type ConstraintsDoc } from '$lib/components/ConstraintsEditor.svelte';
-	import type { Constraints } from '$lib/api/types';
+	import { apiFetch } from '#lib/api/client.ts';
+	import ConstraintsEditor, { type ConstraintsDoc } from '#lib/components/ConstraintsEditor.svelte';
+	import type { Constraints } from '#lib/api/types.ts';
 
 	async function load(): Promise<ConstraintsDoc> {
 		const c = await apiFetch<Constraints | null>('GET', '/subordinates/constraints');

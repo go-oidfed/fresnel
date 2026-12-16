@@ -2,7 +2,7 @@
 	// Dedicated form editor for the Constraints resource (well-defined type),
 	// replacing the generic JSON editor: max_path_length, allowed entity
 	// types and naming constraints (permitted/excluded subtrees).
-	import { ApiError } from '$lib/api/errors';
+	import { ApiError } from '#lib/api/errors.ts';
 	import ApiErrorBanner from './ApiErrorBanner.svelte';
 	import ConfirmAction from './ConfirmAction.svelte';
 

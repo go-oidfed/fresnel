@@ -1,18 +1,18 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import { ApiError } from '$lib/api/errors';
-	import { hasFeature } from '$lib/api/info.svelte';
-	import ApiErrorBanner from '$lib/components/ApiErrorBanner.svelte';
-	import DataTable from '$lib/components/DataTable.svelte';
-	import RecordForm from '$lib/components/RecordForm.svelte';
-	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
-	import KmsRotation from '$lib/components/KmsRotation.svelte';
-	import JsonBlock from '$lib/components/JsonBlock.svelte';
-	import type { FieldConfig } from '$lib/components/RecordForm.svelte';
-	import type { KMSInfo, PublicKeyEntry } from '$lib/api/types';
-	import { SIGNATURE_ALGORITHMS } from '$lib/api/types';
-	import { fmtTs } from '$lib/keyTimes';
-	import KeyValidityBadge from '$lib/components/KeyValidityBadge.svelte';
+	import { apiFetch } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import { hasFeature } from '#lib/api/info.svelte.ts';
+	import ApiErrorBanner from '#lib/components/ApiErrorBanner.svelte';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import RecordForm from '#lib/components/RecordForm.svelte';
+	import ConfirmAction from '#lib/components/ConfirmAction.svelte';
+	import KmsRotation from '#lib/components/KmsRotation.svelte';
+	import JsonBlock from '#lib/components/JsonBlock.svelte';
+	import type { FieldConfig } from '#lib/components/RecordForm.svelte';
+	import type { KMSInfo, PublicKeyEntry } from '#lib/api/types.ts';
+	import { SIGNATURE_ALGORITHMS } from '#lib/api/types.ts';
+	import { fmtTs } from '#lib/keyTimes.ts';
+	import KeyValidityBadge from '#lib/components/KeyValidityBadge.svelte';
 
 	let keys = $state<PublicKeyEntry[]>([]);
 	let kmsLoaded = $state(false);

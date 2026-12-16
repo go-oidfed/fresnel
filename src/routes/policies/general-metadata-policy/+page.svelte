@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { apiFetch } from '$lib/api/client';
-	import JsonDocEditor from '$lib/components/JsonDocEditor.svelte';
+	import { apiFetch } from '#lib/api/client.ts';
+	import JsonDocEditor from '#lib/components/JsonDocEditor.svelte';
 	import {
 		entityTypedPolicySuggestions,
 		entityTypedPolicyKeyHints,
 		entityTypedPolicyDefaultValueType,
 		entityTypedPolicyArrayItemType
-	} from '$lib/editHints';
-	import type { MetadataPolicy } from '$lib/api/types';
+	} from '#lib/editHints.ts';
+	import type { MetadataPolicy } from '#lib/api/types.ts';
 
 	async function load(): Promise<MetadataPolicy> {
 		return apiFetch<MetadataPolicy>('GET', '/subordinates/metadata-policy');
