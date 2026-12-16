@@ -3524,6 +3524,8 @@ export interface components {
             resource_type: string;
             /** @description Identifier of the resource that was changed (internal id, kid, entity type, ...). */
             resource_id: string;
+            /** @description Entity the entry is about; omitted when unknown. */
+            entity_id?: string;
             /** @description Actor who performed the change. For system events this is the relevant entity id. */
             actor?: string | null;
             /**
@@ -4422,8 +4424,10 @@ export interface operations {
                 since?: number;
                 /** @description Only include entries with timestamp <= this value (unix seconds). */
                 until?: number;
-                /** @description Filter by event type (e.g. created, replaced, updated, deleted, subordinate_status_replaced, trust_mark_granted). */
-                type?: string;
+                /** @description Filter by event type (e.g. created, replaced, updated, deleted, subordinate_status_replaced, trust_mark_granted). May be repeated to match entries of any given type. */
+                type?: string[];
+                /** @description Only entries about this entity. */
+                entity_id?: string;
                 /** @description Filter by resource type (e.g. subordinate, trust_anchor, trust_mark_type, key, user). */
                 resource_type?: string;
                 /** @description Filter by resource id (internal id, kid, entity type, ...). */
@@ -4434,7 +4438,7 @@ export interface operations {
                 auth_method?: "basic" | "session" | "service" | "none" | "system";
                 /** @description Filter by outcome. */
                 outcome?: "success" | "error";
-                /** @description Maximum number of entries to return (default 50). */
+                /** @description Maximum number of entries to return (default 50, max 10000). */
                 limit?: number;
                 /** @description Number of entries to skip for pagination. */
                 offset?: number;

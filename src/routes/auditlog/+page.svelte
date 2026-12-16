@@ -13,6 +13,7 @@
 	let since = $state('');
 	let until = $state('');
 	let type = $state('');
+	let entityId = $state('');
 	let resourceType = $state('');
 	let resourceId = $state('');
 	let actor = $state('');
@@ -20,6 +21,13 @@
 	let outcome = $state('');
 	let limit = $state(50);
 	let offset = $state(0);
+
+	let types = $derived(
+		type
+			.split(',')
+			.map((t) => t.trim())
+			.filter(Boolean)
+	);
 
 	let log = $state<AuditLog | null>(null);
 	let loading = $state(false);
@@ -34,7 +42,8 @@
 				query: {
 					since: since ? Math.floor(new Date(since).getTime() / 1000) : undefined,
 					until: until ? Math.floor(new Date(until).getTime() / 1000) : undefined,
-					type: type.trim() || undefined,
+					type: types.length ? types : undefined,
+					entity_id: entityId.trim() || undefined,
 					resource_type: resourceType.trim() || undefined,
 					resource_id: resourceId.trim() || undefined,
 					actor: actor.trim() || undefined,
@@ -85,7 +94,7 @@
 			<button
 				class="btn btn-ghost btn-sm"
 				onclick={() => {
-					since = until = type = resourceType = resourceId = actor = authMethod = outcome = '';
+					since = until = type = entityId = resourceType = resourceId = actor = authMethod = outcome = '';
 					limit = 50;
 					apply();
 				}}
@@ -108,7 +117,11 @@
 		</label>
 		<label class="field">
 			Event Type
-			<input class="input mono" placeholder="e.g. created, subordinate_status_replaced" bind:value={type} onchange={apply} />
+			<input class="input mono" placeholder="created, subordinate_status_replaced" bind:value={type} onchange={apply} />
+		</label>
+		<label class="field">
+			Entity ID
+			<input class="input mono" bind:value={entityId} onchange={apply} />
 		</label>
 		<label class="field">
 			Resource type
@@ -142,7 +155,7 @@
 		</label>
 		<label class="field">
 			Limit
-			<input class="input" type="number" min="1" bind:value={limit} onchange={apply} />
+			<input class="input" type="number" min="1" max="10000" bind:value={limit} onchange={apply} />
 		</label>
 	</div>
 
@@ -159,6 +172,7 @@
 			{ key: 'type', label: 'Event Type' },
 			{ key: 'resource_type', label: 'Resource' },
 			{ key: 'resource_id', label: 'Resource id' },
+			{ key: 'entity_id', label: 'Entity ID' },
 			{ key: 'actor', label: 'Actor' },
 			{ key: 'auth_method', label: 'Auth' },
 			{ key: 'outcome', label: 'Outcome' }
@@ -174,6 +188,8 @@
 				<span class="mono">{e.type}</span>
 			{:else if c.key === 'resource_id'}
 				<span class="mono">{e.resource_id}</span>
+			{:else if c.key === 'entity_id'}
+				<span class="mono">{e.entity_id ?? '—'}</span>
 			{:else if c.key === 'actor'}
 				<span class="mono">{e.actor ?? '—'}</span>
 			{:else if c.key === 'auth_method'}
@@ -193,6 +209,8 @@
 						<dd class="kv-value">{e.http_method ?? '—'} {e.http_path ?? ''}</dd>
 						<dt>Request id</dt>
 						<dd class="kv-value">{e.request_id ?? '—'}</dd>
+						<dt>Entity ID</dt>
+						<dd class="kv-value">{e.entity_id ?? '—'}</dd>
 						<dt>Message</dt>
 						<dd>{e.message ?? '—'}</dd>
 					</dl>

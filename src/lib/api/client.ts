@@ -4,7 +4,7 @@ import { ApiError, fireUnauthorized, toApiError } from './errors';
 import type { ErrorResponse } from './types';
 import { authHeaders } from './auth.svelte';
 
-export type QueryValue = string | number | boolean | undefined | null;
+export type QueryValue = string | number | boolean | undefined | null | readonly string[];
 export type Query = Record<string, QueryValue>;
 
 export interface FetchOptions {
@@ -26,6 +26,12 @@ function buildUrl(path: string, query?: Query): string {
 	const params = new URLSearchParams();
 	for (const [k, v] of Object.entries(query)) {
 		if (v === undefined || v === null || v === '') continue;
+		if (Array.isArray(v)) {
+			for (const item of v) {
+				if (item !== undefined && item !== null && item !== '') params.append(k, String(item));
+			}
+			continue;
+		}
 		params.set(k, String(v));
 	}
 	const qs = params.toString();

@@ -26,7 +26,7 @@ theme:
 deployments:
   # `name` is shown in the login-screen picker (defaults to the apiBase host).
   - name: Local lighthouse
-    apiBase: http://localhost:7672/api/admin/v2
+    apiBase: http://localhost:2912/api/admin/v2
     # Each deployment may override auth and/or theme, e.g.:
     # auth:
     #   method: token

@@ -302,6 +302,7 @@ const auditEvents = Array.from({ length: 137 }, (_, i) => {
 		type: auditTypes[i % auditTypes.length],
 		resource_type: resourceTypes[i % resourceTypes.length],
 		resource_id: `res-${i}`,
+		entity_id: i % 4 === 0 ? null : `https://entity-${i}.example.org`,
 		actor: i % 3 === 0 ? null : 'admin',
 		auth_method: i % 5 === 0 ? 'none' : i % 7 === 0 ? 'system' : 'basic',
 		message: i % 11 === 0 ? `change ${i}` : null,
@@ -657,10 +658,12 @@ const server = http.createServer(async (req, res) => {
 
 	// audit log (filters + pagination)
 	if (rp === '/auditlog' && m === 'GET') {
+		const types = u.searchParams.getAll('type').filter(Boolean);
 		let list = auditEvents.filter((e) => {
 			if (q.since && e.timestamp < Number(q.since)) return false;
 			if (q.until && e.timestamp > Number(q.until)) return false;
-			if (q.type && e.type !== q.type) return false;
+			if (types.length && !types.includes(e.type)) return false;
+			if (q.entity_id && e.entity_id !== q.entity_id) return false;
 			if (q.resource_type && e.resource_type !== q.resource_type) return false;
 			if (q.resource_id && e.resource_id !== q.resource_id) return false;
 			if (q.actor && e.actor !== q.actor) return false;
@@ -668,8 +671,11 @@ const server = http.createServer(async (req, res) => {
 			if (q.outcome && e.outcome !== q.outcome) return false;
 			return true;
 		});
-		const { items, total } = paginate(list, q);
-		return json(res, 200, { events: items, pagination: { total, limit: Number(q.limit || 50), offset: Number(q.offset || 0) } });
+		const limit = Math.min(Number(q.limit || 50), 10000);
+		const offset = Number(q.offset || 0);
+		const total = list.length;
+		const items = list.slice(offset, offset + limit);
+		return json(res, 200, { events: items, pagination: { total, limit, offset } });
 	}
 
 	// authorities
@@ -1054,6 +1060,7 @@ function audit(type, resource_type, resource_id, data) {
 		type,
 		resource_type,
 		resource_id: String(resource_id),
+		entity_id: data.entity_id ?? null,
 		actor: 'admin',
 		auth_method: 'basic',
 		message: null,
