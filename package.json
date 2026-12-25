@@ -24,7 +24,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "openapi-typescript": "^7.5.2",
     "svelte": "^5.60.2",
-    "svelte-check": "^4.8.0",
+    "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",
     "vite": "^8.4.2"
   },
